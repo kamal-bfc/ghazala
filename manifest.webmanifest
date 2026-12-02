@@ -1,0 +1,18 @@
+{
+  "name": "غزاله - حسابات العملاء",
+  "short_name": "غزاله",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#f5f1eb",
+  "theme_color": "#38251e",
+  "lang": "ar",
+  "dir": "rtl",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
