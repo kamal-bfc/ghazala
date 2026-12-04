@@ -1,0 +1,375 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#38251e">
+<title>غزاله - حسابات العملاء</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<style>
+:root{--brown:#38251e;--gold:#c59a59;--ink:#2d211c;--muted:#82766d;--line:#ece3d8;--green:#1e7a4c;--red:#b23c3c}
+*{box-sizing:border-box}
+body{margin:0;background:#f7f2ec;color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",Tahoma,Arial,sans-serif;font-size:17px}
+header{background:var(--brown);color:#fff;padding:14px;text-align:center}
+.brand{font-family:Georgia,serif;color:#f2d5a5;font-size:28px;font-weight:800;letter-spacing:2px}
+header p{margin:2px 0 0;color:#e8d9ca;font-size:13px}
+#installBtn{display:inline-flex;align-items:center;gap:7px;margin-top:10px;background:var(--gold);color:#38251e;border:0;border-radius:999px;padding:10px 24px;font:inherit;font-weight:800;font-size:15px;cursor:pointer}
+#installBtn.installed{background:#4a7a5f;color:#fff}
+main{max-width:560px;margin:auto;padding:14px}
+.bigstat{background:#fff;border:1px solid var(--line);border-radius:18px;padding:16px;text-align:center;margin-bottom:14px}
+.bigstat small{color:var(--muted);font-size:14px}
+.bigstat strong{display:block;font-size:30px;margin-top:4px;color:var(--red)}
+.bigstat.settled strong{color:var(--green)}
+.today{text-align:center;color:var(--muted);font-size:13px;margin:-6px 0 14px}
+button{border:0;border-radius:14px;padding:15px;font:inherit;font-weight:800;cursor:pointer}
+button:active{opacity:.85}
+.bigadd{width:100%;background:var(--brown);color:#fff;font-size:18px;margin-bottom:14px}
+input,select{width:100%;border:1.5px solid #ddd0c2;border-radius:12px;padding:13px;font:inherit;background:#fff;color:var(--ink);min-width:0}
+label{display:block;font-size:14px;color:#66594f;margin:10px 0 5px;font-weight:700}
+.search{margin-bottom:12px}
+.customer{background:#fff;border:1px solid var(--line);border-radius:16px;padding:14px 16px;margin-bottom:10px;display:flex;justify-content:space-between;align-items:center;gap:12px;cursor:pointer}
+.customer h3{margin:0;font-size:17px}
+.customer .phone{color:var(--muted);font-size:13px;margin-top:3px}
+.cbal{font-weight:800;font-size:18px;color:var(--red);white-space:nowrap;text-align:left}
+.cbal.ok{color:var(--green);font-size:15px}
+.empty{text-align:center;color:var(--muted);padding:26px 10px}
+.footerbox{margin-top:18px;text-align:center}
+.footerbox button{background:#efe6da;color:var(--brown);font-size:14px;padding:10px 14px;font-weight:700}
+.warn{background:#fdf3e3;border:1px solid #ecd9ae;color:#7a5b1e;border-radius:12px;padding:10px 12px;font-size:13px;margin-bottom:14px;line-height:1.7}
+.overlay{position:fixed;inset:0;background:#0009;display:none;align-items:flex-end;justify-content:center;z-index:5}
+.overlay.show{display:flex}
+.sheet{background:#faf6f0;border-radius:22px 22px 0 0;width:min(560px,100%);max-height:94vh;overflow:auto;padding:18px}
+.sheet-head{display:flex;justify-content:space-between;align-items:start;gap:10px}
+.sheet-head h2{margin:0;font-size:20px}
+.x{background:#efe6da;color:var(--brown);border-radius:10px;padding:8px 14px;font-size:15px}
+.balbox{background:#fff;border:1px solid var(--line);border-radius:16px;text-align:center;padding:14px;margin:14px 0}
+.balbox small{color:var(--muted)}
+.balbox strong{display:block;font-size:32px;margin-top:2px;color:var(--red)}
+.balbox.ok strong{color:var(--green)}
+.twobtn{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:6px}
+.btnsale{background:var(--brown);color:#fff;font-size:17px}
+.btnpay{background:var(--green);color:#fff;font-size:17px}
+.formbox{background:#fff;border:1px solid var(--line);border-radius:16px;padding:14px;margin-top:10px}
+.formbox h3{margin:0 0 6px;font-size:16px}
+.prod{display:flex;align-items:center;gap:8px;background:#faf7f2;border:1px solid var(--line);border-radius:12px;padding:8px 10px;margin-top:8px}
+.prod b{flex:1;font-size:14px}
+.prod input{width:74px;padding:9px;text-align:center}
+.prod .plabel{font-size:11px;color:var(--muted);display:block;text-align:center}
+.totalrow{display:flex;justify-content:space-between;align-items:center;margin-top:12px;font-size:19px;font-weight:800}
+.savebtn{width:100%;background:var(--brown);color:#fff;font-size:17px;margin-top:12px}
+.savepay{background:var(--green)}
+.histtitle{margin:16px 0 8px;font-size:15px;color:var(--muted);font-weight:700}
+.entry{background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:8px;font-size:14px}
+.entry .etype{font-weight:800}
+.entry .etype.sale{color:var(--brown)}
+.entry .etype.pay{color:var(--green)}
+.entry .edate{color:var(--muted);font-size:12px;margin-top:2px}
+.entry .edetail{margin-top:4px;line-height:1.7}
+.entry-actions{display:flex;gap:6px;margin-top:7px}
+.entry-actions button{padding:6px 12px;font-size:12px;border-radius:8px;background:#efe6da;color:var(--brown)}
+.entry-actions button.del{background:#f9e9e7;color:var(--red)}
+.minilinks{display:flex;justify-content:center;gap:16px;flex-wrap:wrap;margin-top:14px}
+.minilinks button{background:none;color:var(--brown);text-decoration:underline;font-size:13px;font-weight:700;padding:6px}
+.help-step{margin:10px 0;font-size:14px;line-height:1.8}
+.help-step b{color:var(--brown)}
+.hidden{display:none!important}
+@media print{
+  header,main,.no-print{display:none!important}
+  .overlay{position:static;display:block!important;background:#fff}
+  .sheet{max-height:none;overflow:visible;border-radius:0;padding:0}
+  .entry-actions{display:none}
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">غــزالــه</div>
+  <p>دفتر حسابات العملاء</p>
+  <button id="installBtn" onclick="installApp()">⬇ تثبيت على الشاشة</button>
+</header>
+<main>
+  <div id="backupWarn" class="warn hidden"></div>
+
+  <div class="bigstat" id="bigstat">
+    <small>الباقي على العملاء كلهم</small>
+    <strong id="debts">0 ج.م</strong>
+  </div>
+  <div class="today" id="todayLine"></div>
+
+  <button class="bigadd" onclick="openNewCustomer()">＋ سجل عميل جديد</button>
+
+  <input id="search" class="search" placeholder="🔍 ابحث عن عميل..." oninput="renderCustomers()">
+  <div id="customers"></div>
+
+  <div class="footerbox no-print">
+    <button onclick="backup()">⬇ نسخة احتياطية</button>
+    <button onclick="document.getElementById('restoreFile').click()">⬆ استرجاع نسخة</button>
+    <input id="restoreFile" type="file" accept="application/json" class="hidden" onchange="restoreBackup(event)">
+    <div style="color:var(--muted);font-size:12px;margin-top:8px">الحسابات متسجلة على هذا الجهاز. نزّل نسخة احتياطية كل فترة.</div>
+  </div>
+</main>
+
+<!-- عميل جديد -->
+<div id="newCust" class="overlay">
+ <div class="sheet">
+  <div class="sheet-head"><h2>عميل جديد</h2><button class="x" onclick="hide('newCust')">✕</button></div>
+  <label>اسم المحل أو العميل</label>
+  <input id="customerName" placeholder="مثلاً: محل أحمد">
+  <label>رقم التليفون (مش شرط)</label>
+  <input id="customerPhone" inputmode="tel" placeholder="01xxxxxxxxx">
+  <button class="savebtn" onclick="addCustomer()">حفظ العميل</button>
+ </div>
+</div>
+
+<!-- حساب العميل -->
+<div id="detail" class="overlay">
+ <div class="sheet">
+  <div class="sheet-head no-print">
+    <div><h2 id="detailName"></h2><div id="detailPhone" style="color:var(--muted);font-size:13px"></div></div>
+    <button class="x" onclick="closeDetail()">✕</button>
+  </div>
+  <div id="printHead" style="display:none"></div>
+
+  <div class="balbox" id="balbox">
+    <small>الباقي عليه</small>
+    <strong id="detailBalance">0 ج.م</strong>
+    <small id="detailTotals" style="display:block;margin-top:6px"></small>
+  </div>
+
+  <div class="twobtn no-print">
+    <button class="btnsale" onclick="showForm('sale')">🧾 سجل بيع</button>
+    <button class="btnpay" onclick="showForm('pay')">💵 سجل قبض</button>
+  </div>
+
+  <!-- فورم البيع -->
+  <div id="saleForm" class="formbox hidden no-print">
+    <h3>🧾 بيع جديد (فاتورة)</h3>
+    <div id="productInputs"></div>
+    <div class="prod"><b>صنف تاني: <input id="q_custom_name" placeholder="اسمه ايه؟" style="width:110px;padding:6px"></b>
+      <div><span class="plabel">الكمية</span><input type="number" min="0" step="any" value="0" id="q_custom" oninput="calcInvoice()"></div>
+      <div><span class="plabel">السعر</span><input type="number" min="0" step="0.01" value="0" id="p_custom" oninput="calcInvoice()"></div>
+    </div>
+    <label>لو دفع حاجة دلوقتي اكتبها هنا (مش شرط)</label>
+    <input id="paidNow" type="number" min="0" step="0.01" placeholder="0">
+    <div class="totalrow"><span>الإجمالي</span><b id="invoiceTotal">0 ج.م</b></div>
+    <button class="savebtn" onclick="addInvoice()">احفظ البيع</button>
+  </div>
+
+  <!-- فورم القبض -->
+  <div id="payForm" class="formbox hidden no-print">
+    <h3>💵 قبض من العميل</h3>
+    <label>قبضت كام؟</label>
+    <input id="paymentAmount" type="number" min="0" step="0.01" placeholder="مثلاً 200" style="font-size:20px;text-align:center">
+    <button class="savebtn savepay" onclick="addPayment()">احفظ القبض</button>
+  </div>
+
+  <div class="histtitle">آخر الحركات</div>
+  <div id="history"></div>
+
+  <div class="minilinks no-print">
+    <button onclick="whatsappStatement()">ابعت الكشف واتساب</button>
+    <button onclick="printStatement()">اطبع الكشف</button>
+    <button onclick="editCustomer()">عدّل الاسم/التليفون</button>
+    <button onclick="deleteCustomer()" style="color:var(--red)">احذف العميل</button>
+  </div>
+ </div>
+</div>
+
+<!-- تعليمات التثبيت -->
+<div id="installHelp" class="overlay">
+ <div class="sheet">
+  <div class="sheet-head"><h2>تثبيت التطبيق على الشاشة</h2><button class="x" onclick="hide('installHelp')">✕</button></div>
+  <div class="help-step"><b>أندرويد (Chrome):</b><br>1. افتح رابط الموقع في Chrome.<br>2. دوس على النقط ⋮ اللي فوق.<br>3. اختار <b>«تثبيت التطبيق»</b> أو <b>«إضافة إلى الشاشة الرئيسية»</b>.</div>
+  <div class="help-step"><b>آيفون (Safari):</b><br>1. افتح الرابط في Safari.<br>2. دوس زر المشاركة (المربع اللي فوقه سهم).<br>3. اختار <b>«Add to Home Screen»</b>.</div>
+ </div>
+</div>
+
+<script>
+const PRODUCT_TYPES=[
+ {id:"loose",name:"بالكيلو"},
+ {id:"quarter",name:"كيس ربع"},
+ {id:"eighth",name:"كيس تمن"},
+ {id:"bagkg",name:"كيس كيلو"},
+ {id:"talqima",name:"كيس تلقيمة"}
+];
+let db=JSON.parse(localStorage.getItem("ghazala_db")||'{"customers":[]}');
+if(!db.settings)db.settings={prices:{}};
+if(!Array.isArray(db.customers))db.customers=[];
+db.customers.forEach(c=>{if(!Array.isArray(c.transactions))c.transactions=[];c.transactions.forEach(t=>{if(!t.id)t.id=Date.now().toString(36)+Math.random().toString(36).slice(2,8);});});
+let activeId=null;
+const money=n=>(Number(n)||0).toLocaleString("ar-EG",{maximumFractionDigits:2})+" ج";
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,9);
+const isToday=d=>{const x=new Date(d),n=new Date();return x.getFullYear()===n.getFullYear()&&x.getMonth()===n.getMonth()&&x.getDate()===n.getDate();};
+const show=id=>document.getElementById(id).classList.add("show");
+const hide=id=>document.getElementById(id).classList.remove("show");
+function save(){localStorage.setItem("ghazala_db",JSON.stringify(db));render();}
+function totals(c){
+ let sales=0,paid=0;
+ for(const t of c.transactions){if(t.type==="invoice")sales+=t.total;else if(t.type==="payment")paid+=t.amount;}
+ return {sales,paid,balance:sales-paid};
+}
+function render(){
+ let b=0,ts=0,tp=0;
+ for(const c of db.customers){const t=totals(c);b+=t.balance;
+  for(const x of c.transactions){if(isToday(x.date)){if(x.type==="invoice")ts+=x.total;else if(x.type==="payment")tp+=x.amount;}}}
+ document.getElementById("debts").textContent=b>0?money(b):"مفيش حاجة ✓";
+ document.getElementById("bigstat").classList.toggle("settled",b<=0);
+ document.getElementById("todayLine").textContent=(ts||tp)?`النهاردة: مبيعات ${money(ts)} · قبض ${money(tp)}`:"";
+ renderCustomers();renderBackupWarn();
+}
+function renderBackupWarn(){
+ const el=document.getElementById("backupWarn");
+ if(!db.customers.length){el.classList.add("hidden");return;}
+ const last=db.settings.lastBackup?new Date(db.settings.lastBackup):null;
+ const days=last?Math.floor((Date.now()-last.getTime())/86400000):999;
+ if(days>=7){el.classList.remove("hidden");el.textContent="⚠️ معدّى أكتر من أسبوع من غير نسخة احتياطية. دوس «نسخة احتياطية» تحت عشان الحسابات متضيعش.";}
+ else el.classList.add("hidden");
+}
+function renderCustomers(){
+ const q=document.getElementById("search").value.trim().toLowerCase();
+ let list=db.customers.filter(c=>c.name.toLowerCase().includes(q)||(c.phone||"").includes(q));
+ list=[...list].sort((a,b)=>totals(b).balance-totals(a).balance);
+ document.getElementById("customers").innerHTML=list.length?list.map(c=>{
+  const t=totals(c);const ok=t.balance<=0.004;
+  return `<div class="customer" onclick="openCustomer('${c.id}')"><div><h3>${esc(c.name)}</h3>${c.phone?`<div class="phone">📞 ${esc(c.phone)}</div>`:""}</div><div class="cbal ${ok?"ok":""}">${ok?(t.sales>0?"خالص ✓":""):money(t.balance)}</div></div>`;
+ }).join(""):'<div class="empty">لسه مفيش عملاء.<br>دوس «سجل عميل جديد» اللي فوق 👆</div>';
+}
+function openNewCustomer(){document.getElementById("customerName").value="";document.getElementById("customerPhone").value="";show("newCust");setTimeout(()=>document.getElementById("customerName").focus(),100);}
+function addCustomer(){
+ const name=document.getElementById("customerName").value.trim();
+ if(!name){alert("اكتب اسم العميل الأول");return;}
+ const c={id:uid(),name,phone:document.getElementById("customerPhone").value.trim(),createdAt:new Date().toISOString(),transactions:[]};
+ db.customers.unshift(c);
+ hide("newCust");save();openCustomer(c.id);
+}
+function editCustomer(){
+ const c=db.customers.find(x=>x.id===activeId);if(!c)return;
+ const name=prompt("اسم العميل:",c.name);if(name===null)return;
+ const phone=prompt("رقم التليفون:",c.phone||"");if(phone===null)return;
+ if(name.trim())c.name=name.trim();c.phone=phone.trim();
+ save();refreshDetail();
+}
+function deleteCustomer(){
+ const c=db.customers.find(x=>x.id===activeId);if(!c)return;
+ if(confirm(`تحذف ${c.name} وكل حسابه نهائي؟`)){db.customers=db.customers.filter(x=>x.id!==activeId);closeDetail();save();}
+}
+function openCustomer(id){
+ activeId=id;const c=db.customers.find(x=>x.id===id);if(!c)return;
+ hideForms();
+ document.getElementById("paymentAmount").value="";
+ buildProductInputs();calcInvoice();refreshDetail();show("detail");
+}
+function closeDetail(){hide("detail");activeId=null;}
+function showForm(which){
+ document.getElementById("saleForm").classList.add("hidden");
+ document.getElementById("payForm").classList.add("hidden");
+ document.getElementById(which==="sale"?"saleForm":"payForm").classList.remove("hidden");
+ if(which==="pay")setTimeout(()=>document.getElementById("paymentAmount").focus(),100);
+}
+function hideForms(){document.getElementById("saleForm").classList.add("hidden");document.getElementById("payForm").classList.add("hidden");}
+function refreshDetail(){
+ const c=db.customers.find(x=>x.id===activeId);if(!c)return;const t=totals(c);
+ document.getElementById("detailName").textContent=c.name;
+ document.getElementById("detailPhone").textContent=c.phone||"";
+ document.getElementById("detailBalance").textContent=t.balance>0?money(t.balance):"خالص ✓";
+ document.getElementById("balbox").classList.toggle("ok",t.balance<=0.004);
+ document.getElementById("detailTotals").textContent=`إجمالي البيع: ${money(t.sales)} · إجمالي القبض: ${money(t.paid)}`;
+ document.getElementById("printHead").innerHTML=`<div style="text-align:center"><b style="font-size:20px">غــزالــه</b><div>كشف حساب: ${esc(c.name)}${c.phone?" · "+esc(c.phone):""}</div><div style="color:#666;font-size:12px">${new Date().toLocaleString("ar-EG")}</div></div><hr>`;
+ document.getElementById("history").innerHTML=c.transactions.length?[...c.transactions].reverse().map(x=>{
+  const date=new Date(x.date).toLocaleString("ar-EG",{day:"numeric",month:"short",hour:"numeric",minute:"2-digit"});
+  const actions=`<div class="entry-actions no-print"><button onclick="editTransaction('${x.id}')">تعديل</button><button class="del" onclick="deleteTransaction('${x.id}')">حذف</button></div>`;
+  if(x.type==="invoice")return `<div class="entry"><span class="etype sale">بيع · ${money(x.total)}</span><div class="edate">${date}</div><div class="edetail">${x.lines.map(l=>`${esc(l.name)}: ${l.qty} × ${l.price}`).join(" + ")}</div>${actions}</div>`;
+  return `<div class="entry"><span class="etype pay">قبض · ${money(x.amount)}</span><div class="edate">${date}</div>${x.note?`<div class="edetail">${esc(x.note)}</div>`:""}${actions}</div>`;
+ }).join(""):'<div class="empty">مفيش حركات لسه</div>';
+}
+function buildProductInputs(){
+ document.getElementById("productInputs").innerHTML=PRODUCT_TYPES.map(p=>`<div class="prod"><b>${p.name}</b><div><span class="plabel">الكمية</span><input type="number" min="0" step="any" value="0" id="q_${p.id}" oninput="calcInvoice()"></div><div><span class="plabel">سعر الواحدة</span><input type="number" min="0" step="0.01" value="${db.settings.prices[p.id]||0}" id="p_${p.id}" oninput="calcInvoice()"></div></div>`).join("");
+ document.getElementById("q_custom_name").value="";document.getElementById("q_custom").value=0;document.getElementById("p_custom").value=0;document.getElementById("paidNow").value="";
+}
+function invoiceLines(){
+ const lines=PRODUCT_TYPES.map(p=>({name:p.name,key:p.id,qty:Number(document.getElementById("q_"+p.id).value)||0,price:Number(document.getElementById("p_"+p.id).value)||0})).filter(x=>x.qty>0);
+ const cQty=Number(document.getElementById("q_custom").value)||0;
+ const cName=document.getElementById("q_custom_name").value.trim();
+ if(cQty>0)lines.push({name:cName||"صنف آخر",key:"custom",qty:cQty,price:Number(document.getElementById("p_custom").value)||0});
+ return lines;
+}
+function calcInvoice(){const total=invoiceLines().reduce((s,x)=>s+x.qty*x.price,0);document.getElementById("invoiceTotal").textContent=money(total);}
+function addInvoice(){
+ const c=db.customers.find(x=>x.id===activeId);if(!c)return;const lines=invoiceLines();
+ if(!lines.length){alert("اكتب كمية صنف واحد على الأقل");return;}
+ if(lines.some(x=>x.price<=0)){alert("اكتب سعر كل صنف اخترت له كمية");return;}
+ const total=lines.reduce((s,x)=>s+x.qty*x.price,0);
+ lines.forEach(l=>{if(l.key&&l.key!=="custom")db.settings.prices[l.key]=l.price;});
+ c.transactions.push({id:uid(),type:"invoice",date:new Date().toISOString(),lines,total});
+ const paidNow=Number(document.getElementById("paidNow").value)||0;
+ if(paidNow>0)c.transactions.push({id:uid(),type:"payment",date:new Date().toISOString(),amount:paidNow,note:"دفعة مع الفاتورة"});
+ save();buildProductInputs();calcInvoice();refreshDetail();hideForms();
+}
+function addPayment(){
+ const c=db.customers.find(x=>x.id===activeId);if(!c)return;const amount=Number(document.getElementById("paymentAmount").value);
+ if(!amount||amount<=0){alert("اكتب المبلغ صح");return;}
+ if(amount>totals(c).balance){if(!confirm("المبلغ أكبر من اللي عليه. تسجله؟"))return;}
+ c.transactions.push({id:uid(),type:"payment",date:new Date().toISOString(),amount,note:""});
+ save();document.getElementById("paymentAmount").value="";refreshDetail();hideForms();
+}
+function findTx(tid){const c=db.customers.find(x=>x.id===activeId);if(!c)return{};return {c,t:c.transactions.find(x=>x.id===tid)};}
+function deleteTransaction(tid){
+ const {c,t}=findTx(tid);if(!t)return;
+ if(!confirm("تحذف الحركة دي؟"))return;
+ c.transactions=c.transactions.filter(x=>x.id!==tid);save();refreshDetail();
+}
+function editTransaction(tid){
+ const {c,t}=findTx(tid);if(!t)return;
+ if(t.type==="payment"){const a=prompt("مبلغ القبض:",t.amount);if(a===null)return;const n=Number(a);if(n>0)t.amount=n;else{alert("مبلغ مش صح");return;}}
+ else{alert("الفاتورة مينفعش تتعدل، احذفها وسجلها من جديد");return;}
+ save();refreshDetail();
+}
+function statementText(c){
+ const t=totals(c);
+ let out=`غزاله - كشف حساب\nالعميل: ${c.name}\nالتاريخ: ${new Date().toLocaleDateString("ar-EG")}\n────────────\n`;
+ for(const x of c.transactions){
+  const d=new Date(x.date).toLocaleDateString("ar-EG");
+  if(x.type==="invoice")out+=`${d} | بيع: ${x.lines.map(l=>l.name+" "+l.qty+"×"+l.price).join(" + ")} = ${x.total} ج\n`;
+  else out+=`${d} | قبض: ${x.amount} ج\n`;
+ }
+ out+=`────────────\nإجمالي البيع: ${t.sales} ج\nإجمالي القبض: ${t.paid} ج\nالباقي: ${t.balance} ج`;
+ return out;
+}
+function whatsappStatement(){
+ const c=db.customers.find(x=>x.id===activeId);if(!c)return;
+ let phone=(c.phone||"").replace(/[^\d]/g,"");
+ if(phone.startsWith("0"))phone="2"+phone;
+ window.open(phone?`https://wa.me/${phone}?text=${encodeURIComponent(statementText(c))}`:`https://wa.me/?text=${encodeURIComponent(statementText(c))}`,"_blank");
+}
+function printStatement(){
+ const c=db.customers.find(x=>x.id===activeId);if(!c)return;
+ document.getElementById("printHead").style.display="block";
+ window.print();
+ setTimeout(()=>{document.getElementById("printHead").style.display="none";},500);
+}
+function backup(){
+ db.settings.lastBackup=new Date().toISOString();save();
+ const blob=new Blob([JSON.stringify(db,null,2)],{type:"application/json"});const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="ghazala-backup-"+new Date().toISOString().slice(0,10)+".json";a.click();URL.revokeObjectURL(a.href);
+}
+function restoreBackup(e){
+ const file=e.target.files[0];if(!file)return;const r=new FileReader();r.onload=()=>{try{const parsed=JSON.parse(r.result);if(!Array.isArray(parsed.customers))throw Error();if(confirm("تستبدل الحسابات الحالية بالنسخة دي؟")){db=parsed;if(!db.settings)db.settings={prices:{}};save();alert("اترجعت النسخة ✓");}}catch{alert("الملف ده مش نسخة احتياطية صح");}};r.readAsText(file);e.target.value="";
+}
+/* التثبيت */
+let deferredPrompt=null;
+window.addEventListener("beforeinstallprompt",e=>{e.preventDefault();deferredPrompt=e;});
+function isInstalled(){return (window.matchMedia&&window.matchMedia("(display-mode: standalone)").matches)||window.navigator.standalone===true;}
+function installApp(){
+ if(isInstalled()){alert("التطبيق مثبت خلاص على الجهاز ده ✓");return;}
+ if(deferredPrompt){deferredPrompt.prompt();deferredPrompt.userChoice.finally(()=>{deferredPrompt=null;});return;}
+ show("installHelp");
+}
+window.addEventListener("appinstalled",()=>{const b=document.getElementById("installBtn");b.textContent="✓ التطبيق مثبت";b.classList.add("installed");});
+if(isInstalled()){const b=document.getElementById("installBtn");b.textContent="✓ التطبيق مثبت";b.classList.add("installed");}
+document.querySelectorAll(".overlay").forEach(o=>o.addEventListener("click",e=>{if(e.target===o)o.classList.remove("show");}));
+if("serviceWorker" in navigator && location.protocol.startsWith("http"))navigator.serviceWorker.register("./sw.js").catch(()=>{});
+render();
+</script>
+</body>
+</html>
