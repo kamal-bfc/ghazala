@@ -73,6 +73,17 @@ label{display:block;font-size:14px;color:#66594f;margin:10px 0 5px;font-weight:7
 .minilinks button{background:none;color:var(--brown);text-decoration:underline;font-size:13px;font-weight:700;padding:6px}
 .help-step{margin:10px 0;font-size:14px;line-height:1.8}
 .help-step b{color:var(--brown)}
+.duebox{background:#fff4f1;border:2px solid var(--red);border-radius:18px;padding:14px;margin-bottom:14px}
+.duebox h2{margin:0 0 10px;font-size:19px;color:var(--red)}
+.duerow{background:#fff;border:1px solid #f0d4cf;border-radius:14px;padding:12px;margin-bottom:8px}
+.duerow .top{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.duerow b{font-size:17px}
+.duerow .amt{font-weight:800;color:var(--red);font-size:18px;white-space:nowrap}
+.duerow small{display:block;color:var(--muted);margin-top:3px}
+.duerow .wa{width:100%;margin-top:9px;background:#1e7a4c;color:#fff;font-size:16px;padding:12px}
+.duebox .notif{background:none;color:var(--brown);text-decoration:underline;font-size:13px;padding:6px;font-weight:700}
+.chips{display:flex;gap:6px;margin-top:6px;flex-wrap:wrap}
+.chips button{background:#efe6da;color:var(--brown);font-size:13px;padding:8px 12px;border-radius:999px}
 .hidden{display:none!important}
 @media print{
   header,main,.no-print{display:none!important}
@@ -90,6 +101,8 @@ label{display:block;font-size:14px;color:#66594f;margin:10px 0 5px;font-weight:7
 </header>
 <main>
   <div id="backupWarn" class="warn hidden"></div>
+
+  <div id="dueBox" class="duebox hidden"></div>
 
   <div class="bigstat" id="bigstat">
     <small>الباقي على العملاء كلهم</small>
@@ -152,6 +165,9 @@ label{display:block;font-size:14px;color:#66594f;margin:10px 0 5px;font-weight:7
     </div>
     <label>لو دفع حاجة دلوقتي اكتبها هنا (مش شرط)</label>
     <input id="paidNow" type="number" min="0" step="0.01" placeholder="0">
+    <label>ميعاد السداد (مش شرط)</label>
+    <input id="dueDate" type="date">
+    <div class="chips"><button type="button" onclick="setDue(7)">بعد أسبوع</button><button type="button" onclick="setDue(14)">بعد أسبوعين</button><button type="button" onclick="setDue(30)">بعد شهر</button><button type="button" onclick="setDue(0)">من غير ميعاد</button></div>
     <div class="totalrow"><span>الإجمالي</span><b id="invoiceTotal">0 ج.م</b></div>
     <button class="savebtn" onclick="addInvoice()">احفظ البيع</button>
   </div>
@@ -217,7 +233,64 @@ function render(){
  document.getElementById("debts").textContent=b>0?money(b):"مفيش حاجة ✓";
  document.getElementById("bigstat").classList.toggle("settled",b<=0);
  document.getElementById("todayLine").textContent=(ts||tp)?`النهاردة: مبيعات ${money(ts)} · قبض ${money(tp)}`:"";
- renderCustomers();renderBackupWarn();
+ renderCustomers();renderBackupWarn();renderDue();
+}
+/* ميعاد السداد */
+const ymd=d=>d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
+const fmtDue=v=>{const [y,m,d]=v.split("-").map(Number);return new Date(y,m-1,d).toLocaleDateString("ar-EG",{day:"numeric",month:"long"});};
+function setDue(days){const el=document.getElementById("dueDate");if(!days){el.value="";return;}const d=new Date();d.setDate(d.getDate()+days);el.value=ymd(d);}
+function editDue(tid){
+ const {c,t}=findTx(tid);if(!t)return;
+ const v=prompt("السداد بعد كام يوم من النهاردة؟ (اكتب رقم مثلاً 14، أو 0 لو عايز تلغي الميعاد)",t.due?"":"14");
+ if(v===null)return;const n=Number(v);
+ if(!(n>=0)||v.trim()===""){alert("اكتب رقم صح");return;}
+ if(n===0)delete t.due;else{const d=new Date();d.setDate(d.getDate()+n);t.due=ymd(d);}
+ save();refreshDetail();
+}
+function dueInfo(c){
+ const today=ymd(new Date());
+ let pay=c.transactions.filter(t=>t.type==="payment").reduce((s,t)=>s+t.amount,0);
+ const inv=c.transactions.filter(t=>t.type==="invoice").sort((a,b)=>new Date(a.date)-new Date(b.date));
+ let amount=0,first=null;
+ for(const i of inv){
+  const cover=Math.min(pay,i.total);pay-=cover;const left=i.total-cover;
+  if(left>0.004&&i.due&&i.due<=today){amount+=left;if(!first||i.due<first)first=i.due;}
+ }
+ return amount>0.004?{amount,first}:null;
+}
+function dueList(){
+ return db.customers.map(c=>({c,d:dueInfo(c)})).filter(x=>x.d).sort((a,b)=>a.d.first<b.d.first?-1:1);
+}
+function dueDays(first){const [y,m,d]=first.split("-").map(Number);return Math.round((new Date(new Date().getFullYear(),new Date().getMonth(),new Date().getDate())-new Date(y,m-1,d))/86400000);}
+function reminderText(c,d){
+ return `السلام عليكم يا ${c.name} 🌹\nتذكير بسيط من غزاله: ميعاد سداد ${money(d.amount)} جه (كان بتاريخ ${fmtDue(d.first)}).\nياريت تسدد في أقرب وقت. شكرًا ليك 🙏`;
+}
+function remindWhatsapp(id){
+ const x=dueList().find(y=>y.c.id===id);if(!x)return;
+ let phone=(x.c.phone||"").replace(/[^\d]/g,"");if(phone.startsWith("0"))phone="2"+phone;
+ window.open(`https://wa.me/${phone}?text=${encodeURIComponent(reminderText(x.c,x.d))}`,"_blank");
+}
+function renderDue(){
+ const el=document.getElementById("dueBox");const list=dueList();
+ if(!list.length){el.classList.add("hidden");return;}
+ const canNotif=("Notification" in window)&&Notification.permission==="default";
+ el.innerHTML=`<h2>⏰ ميعادهم جه (${list.length})</h2>`+list.map(({c,d})=>{const n=dueDays(d.first);
+  return `<div class="duerow"><div class="top"><b>${esc(c.name)}</b><span class="amt">${money(d.amount)}</span></div><small>${n>0?"متأخر "+n+" يوم":"ميعاده النهاردة"}${c.phone?"":" · مفيش رقم، هتختار الشخص من واتساب"}</small><button class="wa" onclick="remindWhatsapp('${c.id}')">📲 ابعتله تذكير واتساب</button></div>`;
+ }).join("")+(canNotif?`<button class="notif" onclick="enableNotif()">🔔 نبّهني لما أفتح التطبيق</button>`:"");
+ el.classList.remove("hidden");
+ maybeNotify(list);
+}
+function enableNotif(){
+ if(!("Notification" in window)){alert("المتصفح ده مش بيدعم التنبيهات");return;}
+ Notification.requestPermission().then(()=>{db.settings.notify=Notification.permission==="granted";save();});
+}
+function maybeNotify(list){
+ if(!("Notification" in window)||Notification.permission!=="granted")return;
+ const day=ymd(new Date());if(db.settings.lastNotifyDay===day)return;
+ db.settings.lastNotifyDay=day;localStorage.setItem("ghazala_db",JSON.stringify(db));
+ const body=list.slice(0,3).map(x=>x.c.name+" "+money(x.d.amount)).join("، ");
+ const title="ميعادهم جه ("+list.length+")";
+ try{if(navigator.serviceWorker&&navigator.serviceWorker.ready)navigator.serviceWorker.ready.then(r=>r.showNotification(title,{body,icon:"icon.svg"})).catch(()=>new Notification(title,{body}));else new Notification(title,{body});}catch(e){}
 }
 function renderBackupWarn(){
  const el=document.getElementById("backupWarn");
@@ -280,13 +353,13 @@ function refreshDetail(){
  document.getElementById("history").innerHTML=c.transactions.length?[...c.transactions].reverse().map(x=>{
   const date=new Date(x.date).toLocaleString("ar-EG",{day:"numeric",month:"short",hour:"numeric",minute:"2-digit"});
   const actions=`<div class="entry-actions no-print"><button onclick="editTransaction('${x.id}')">تعديل</button><button class="del" onclick="deleteTransaction('${x.id}')">حذف</button></div>`;
-  if(x.type==="invoice")return `<div class="entry"><span class="etype sale">بيع · ${money(x.total)}</span><div class="edate">${date}</div><div class="edetail">${x.lines.map(l=>`${esc(l.name)}: ${l.qty} × ${l.price}`).join(" + ")}</div>${actions}</div>`;
+  if(x.type==="invoice")return `<div class="entry"><span class="etype sale">بيع · ${money(x.total)}</span><div class="edate">${date}</div><div class="edetail">${x.lines.map(l=>`${esc(l.name)}: ${l.qty} × ${l.price}`).join(" + ")}</div>${x.due?`<div class="edetail" style="color:var(--red)">⏰ ميعاد السداد: ${fmtDue(x.due)}</div>`:""}${actions.replace('<button onclick="editTransaction','<button onclick="editDue(\''+x.id+'\')">ميعاد السداد</button><button onclick="editTransaction')}</div>`;
   return `<div class="entry"><span class="etype pay">قبض · ${money(x.amount)}</span><div class="edate">${date}</div>${x.note?`<div class="edetail">${esc(x.note)}</div>`:""}${actions}</div>`;
  }).join(""):'<div class="empty">مفيش حركات لسه</div>';
 }
 function buildProductInputs(){
  document.getElementById("productInputs").innerHTML=PRODUCT_TYPES.map(p=>`<div class="prod"><b>${p.name}</b><div><span class="plabel">الكمية</span><input type="number" min="0" step="any" value="0" id="q_${p.id}" oninput="calcInvoice()"></div><div><span class="plabel">سعر الواحدة</span><input type="number" min="0" step="0.01" value="${db.settings.prices[p.id]||0}" id="p_${p.id}" oninput="calcInvoice()"></div></div>`).join("");
- document.getElementById("q_custom_name").value="";document.getElementById("q_custom").value=0;document.getElementById("p_custom").value=0;document.getElementById("paidNow").value="";
+ document.getElementById("q_custom_name").value="";document.getElementById("q_custom").value=0;document.getElementById("p_custom").value=0;document.getElementById("paidNow").value="";document.getElementById("dueDate").value="";
 }
 function invoiceLines(){
  const lines=PRODUCT_TYPES.map(p=>({name:p.name,key:p.id,qty:Number(document.getElementById("q_"+p.id).value)||0,price:Number(document.getElementById("p_"+p.id).value)||0})).filter(x=>x.qty>0);
@@ -302,7 +375,8 @@ function addInvoice(){
  if(lines.some(x=>x.price<=0)){alert("اكتب سعر كل صنف اخترت له كمية");return;}
  const total=lines.reduce((s,x)=>s+x.qty*x.price,0);
  lines.forEach(l=>{if(l.key&&l.key!=="custom")db.settings.prices[l.key]=l.price;});
- c.transactions.push({id:uid(),type:"invoice",date:new Date().toISOString(),lines,total});
+ const due=document.getElementById("dueDate").value;
+ const inv={id:uid(),type:"invoice",date:new Date().toISOString(),lines,total};if(due)inv.due=due;c.transactions.push(inv);
  const paidNow=Number(document.getElementById("paidNow").value)||0;
  if(paidNow>0)c.transactions.push({id:uid(),type:"payment",date:new Date().toISOString(),amount:paidNow,note:"دفعة مع الفاتورة"});
  save();buildProductInputs();calcInvoice();refreshDetail();hideForms();
