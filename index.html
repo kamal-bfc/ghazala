@@ -84,6 +84,13 @@ label{display:block;font-size:14px;color:#66594f;margin:10px 0 5px;font-weight:7
 .duebox .notif{background:none;color:var(--brown);text-decoration:underline;font-size:13px;padding:6px;font-weight:700}
 .chips{display:flex;gap:6px;margin-top:6px;flex-wrap:wrap}
 .chips button{background:#efe6da;color:var(--brown);font-size:13px;padding:8px 12px;border-radius:999px}
+.planbtn{width:100%;background:#efe6da;color:var(--brown);font-size:16px;margin-bottom:6px}
+.planbox{background:#fff;border:1.5px solid var(--gold);border-radius:16px;padding:12px;margin:10px 0}
+.planbox h3{margin:0 0 8px;font-size:16px}
+.inst{display:flex;justify-content:space-between;gap:8px;padding:8px 4px;border-bottom:1px solid var(--line);font-size:15px}
+.inst:last-of-type{border-bottom:0}
+.inst.paid{color:var(--green)}.inst.late{color:var(--red);font-weight:800}
+.planbox .cancelplan{background:none;color:var(--red);text-decoration:underline;font-size:13px;padding:6px;font-weight:700}
 .hidden{display:none!important}
 @media print{
   header,main,.no-print{display:none!important}
@@ -153,6 +160,23 @@ label{display:block;font-size:14px;color:#66594f;margin:10px 0 5px;font-weight:7
   <div class="twobtn no-print">
     <button class="btnsale" onclick="showForm('sale')">🧾 سجل بيع</button>
     <button class="btnpay" onclick="showForm('pay')">💵 سجل قبض</button>
+  </div>
+
+  <button id="planBtn" class="planbtn no-print hidden" onclick="showPlanForm()">📅 قسّط الباقي</button>
+  <div id="planBox"></div>
+
+  <!-- فورم التقسيط -->
+  <div id="planForm" class="formbox hidden no-print">
+    <h3>📅 تقسيط الباقي</h3>
+    <div>الباقي على العميل: <b id="planTotal"></b></div>
+    <label>على كام قسط؟</label>
+    <input id="planN" type="number" min="1" max="60" step="1" value="4" inputmode="numeric" oninput="previewPlan()">
+    <label>كل قد ايه؟</label>
+    <select id="planEvery" onchange="previewPlan(true)"><option value="7">كل أسبوع</option><option value="14">كل أسبوعين</option><option value="month" selected>كل شهر</option></select>
+    <label>أول قسط امتى؟</label>
+    <input id="planStart" type="date" onchange="previewPlan()">
+    <div id="planPreview" style="margin-top:10px"></div>
+    <button class="savebtn" onclick="savePlan()">احفظ التقسيط</button>
   </div>
 
   <!-- فورم البيع -->
@@ -247,23 +271,90 @@ function editDue(tid){
  if(n===0)delete t.due;else{const d=new Date();d.setDate(d.getDate()+n);t.due=ymd(d);}
  save();refreshDetail();
 }
+/* التقسيط */
+function addDays(ymdStr,n){const [y,m,d]=ymdStr.split("-").map(Number);return ymd(new Date(y,m-1,d+n));}
+function addMonths(ymdStr,n){const [y,m,d]=ymdStr.split("-").map(Number);const t=new Date(y,m-1+n,1);const last=new Date(t.getFullYear(),t.getMonth()+1,0).getDate();return ymd(new Date(t.getFullYear(),t.getMonth(),Math.min(d,last)));}
+function planDates(start,every,n){const out=[];for(let i=0;i<n;i++)out.push(every==="month"?addMonths(start,i):addDays(start,i*Number(every)));return out;}
+function splitAmounts(total,n){
+ const whole=Math.abs(total-Math.round(total))<0.004;
+ const base=whole?Math.floor(Math.round(total)/n):Math.floor(total/n*100)/100;
+ const a=Array(n).fill(base);a[n-1]=Math.round((total-base*(n-1))*100)/100;return a;
+}
+function planState(c){
+ if(!c.plan||!Array.isArray(c.plan.items))return null;
+ let pool=Math.max(0,totals(c).paid-(c.plan.paidBefore||0));
+ const items=c.plan.items.map(i=>{const cover=Math.min(pool,i.amount);pool-=cover;return {due:i.due,amount:i.amount,left:Math.round((i.amount-cover)*100)/100};});
+ return {items,leftover:pool,done:items.every(i=>i.left<=0.004)};
+}
 function dueInfo(c){
  const today=ymd(new Date());
+ const ps=planState(c);
  let pay=c.transactions.filter(t=>t.type==="payment").reduce((s,t)=>s+t.amount,0);
- const inv=c.transactions.filter(t=>t.type==="invoice").sort((a,b)=>new Date(a.date)-new Date(b.date));
- let amount=0,first=null;
+ let inv=c.transactions.filter(t=>t.type==="invoice").sort((a,b)=>new Date(a.date)-new Date(b.date));
+ let amount=0,first=null,inst=0;
+ if(ps){
+  pay=ps.leftover;inv=inv.filter(i=>new Date(i.date)>new Date(c.plan.created));
+  for(const i of ps.items){if(i.left>0.004&&i.due<=today){amount+=i.left;inst++;if(!first||i.due<first)first=i.due;}}
+ }
  for(const i of inv){
   const cover=Math.min(pay,i.total);pay-=cover;const left=i.total-cover;
   if(left>0.004&&i.due&&i.due<=today){amount+=left;if(!first||i.due<first)first=i.due;}
  }
- return amount>0.004?{amount,first}:null;
+ return amount>0.004?{amount,first,inst}:null;
+}
+function renderPlan(c,t){
+ const box=document.getElementById("planBox"),btn=document.getElementById("planBtn");
+ const ps=planState(c);const today=ymd(new Date());
+ btn.classList.toggle("hidden",!(t.balance>0.004&&(!ps||ps.done)));
+ if(!ps){box.innerHTML="";return;}
+ const n=ps.items.length;
+ box.innerHTML=`<div class="planbox"><h3>📅 الأقساط (${n})${ps.done?" · خلصت ✓":""}</h3>`+ps.items.map((i,k)=>{
+  const paid=i.left<=0.004;const late=!paid&&i.due<today;
+  const cls=paid?"paid":(late?"late":"");
+  const st=paid?"✓ اتدفع":(i.left<i.amount-0.004?"فاضل "+money(i.left):(late?"متأخر":(i.due===today?"النهاردة":"جاي")));
+  return `<div class="inst ${cls}"><span>قسط ${k+1} · ${fmtDue(i.due)}</span><span>${money(i.amount)} · ${st}</span></div>`;
+ }).join("")+`<div class="no-print"><button class="cancelplan" onclick="cancelPlan()">إلغاء التقسيط</button></div></div>`;
+}
+function showPlanForm(){
+ const c=db.customers.find(x=>x.id===activeId);if(!c)return;const t=totals(c);
+ showForm("none");document.getElementById("planForm").classList.remove("hidden");
+ document.getElementById("planTotal").textContent=money(t.balance);
+ document.getElementById("planN").value=4;document.getElementById("planEvery").value="month";
+ previewPlan(true);
+}
+function previewPlan(resetStart){
+ const c=db.customers.find(x=>x.id===activeId);if(!c)return;const total=totals(c).balance;
+ const every=document.getElementById("planEvery").value;
+ const startEl=document.getElementById("planStart");
+ if(resetStart||!startEl.value){const today=ymd(new Date());startEl.value=every==="month"?addMonths(today,1):addDays(today,Number(every));}
+ const n=Math.floor(Number(document.getElementById("planN").value));
+ const pv=document.getElementById("planPreview");
+ if(!(n>=1&&n<=60)){pv.textContent="اكتب عدد أقساط من 1 لـ 60";return;}
+ const am=splitAmounts(total,n),ds=planDates(startEl.value,every,n);
+ pv.innerHTML=am.map((a,k)=>`<div class="inst"><span>قسط ${k+1} · ${fmtDue(ds[k])}</span><b>${money(a)}</b></div>`).join("");
+}
+function savePlan(){
+ const c=db.customers.find(x=>x.id===activeId);if(!c)return;const t=totals(c);
+ const n=Math.floor(Number(document.getElementById("planN").value));
+ const start=document.getElementById("planStart").value,every=document.getElementById("planEvery").value;
+ if(!(n>=1&&n<=60)){alert("اكتب عدد أقساط صح");return;}
+ if(!start){alert("اختار تاريخ أول قسط");return;}
+ if(t.balance<=0.004){alert("مفيش باقي على العميل");return;}
+ const am=splitAmounts(t.balance,n),ds=planDates(start,every,n);
+ c.plan={created:new Date().toISOString(),paidBefore:t.paid,total:t.balance,every,items:am.map((a,k)=>({due:ds[k],amount:a}))};
+ save();refreshDetail();hideForms();
+}
+function cancelPlan(){
+ const c=db.customers.find(x=>x.id===activeId);if(!c||!c.plan)return;
+ if(!confirm("تلغي التقسيط؟ الحساب هيفضل زي ما هو، بس الأقساط هتتشال."))return;
+ delete c.plan;save();refreshDetail();
 }
 function dueList(){
  return db.customers.map(c=>({c,d:dueInfo(c)})).filter(x=>x.d).sort((a,b)=>a.d.first<b.d.first?-1:1);
 }
 function dueDays(first){const [y,m,d]=first.split("-").map(Number);return Math.round((new Date(new Date().getFullYear(),new Date().getMonth(),new Date().getDate())-new Date(y,m-1,d))/86400000);}
 function reminderText(c,d){
- return `السلام عليكم يا ${c.name} 🌹\nتذكير بسيط من غزاله: ميعاد سداد ${money(d.amount)} جه (كان بتاريخ ${fmtDue(d.first)}).\nياريت تسدد في أقرب وقت. شكرًا ليك 🙏`;
+ return `السلام عليكم يا ${c.name} 🌹\nتذكير بسيط من غزاله: ${d.inst?(d.inst>1?"ميعاد "+d.inst+" أقساط":"ميعاد قسط")+" بمبلغ":"ميعاد سداد"} ${money(d.amount)} جه (كان بتاريخ ${fmtDue(d.first)}).\nياريت تسدد في أقرب وقت. شكرًا ليك 🙏`;
 }
 function remindWhatsapp(id){
  const x=dueList().find(y=>y.c.id===id);if(!x)return;
@@ -275,7 +366,7 @@ function renderDue(){
  if(!list.length){el.classList.add("hidden");return;}
  const canNotif=("Notification" in window)&&Notification.permission==="default";
  el.innerHTML=`<h2>⏰ ميعادهم جه (${list.length})</h2>`+list.map(({c,d})=>{const n=dueDays(d.first);
-  return `<div class="duerow"><div class="top"><b>${esc(c.name)}</b><span class="amt">${money(d.amount)}</span></div><small>${n>0?"متأخر "+n+" يوم":"ميعاده النهاردة"}${c.phone?"":" · مفيش رقم، هتختار الشخص من واتساب"}</small><button class="wa" onclick="remindWhatsapp('${c.id}')">📲 ابعتله تذكير واتساب</button></div>`;
+  return `<div class="duerow"><div class="top"><b>${esc(c.name)}</b><span class="amt">${money(d.amount)}</span></div><small>${d.inst?"قسط · ":""}${n>0?"متأخر "+n+" يوم":"ميعاده النهاردة"}${c.phone?"":" · مفيش رقم، هتختار الشخص من واتساب"}</small><button class="wa" onclick="remindWhatsapp('${c.id}')">📲 ابعتله تذكير واتساب</button></div>`;
  }).join("")+(canNotif?`<button class="notif" onclick="enableNotif()">🔔 نبّهني لما أفتح التطبيق</button>`:"");
  el.classList.remove("hidden");
  maybeNotify(list);
@@ -336,18 +427,18 @@ function openCustomer(id){
 }
 function closeDetail(){hide("detail");activeId=null;}
 function showForm(which){
- document.getElementById("saleForm").classList.add("hidden");
- document.getElementById("payForm").classList.add("hidden");
+ hideForms();
  document.getElementById(which==="sale"?"saleForm":"payForm").classList.remove("hidden");
  if(which==="pay")setTimeout(()=>document.getElementById("paymentAmount").focus(),100);
 }
-function hideForms(){document.getElementById("saleForm").classList.add("hidden");document.getElementById("payForm").classList.add("hidden");}
+function hideForms(){["saleForm","payForm","planForm"].forEach(i=>document.getElementById(i).classList.add("hidden"));}
 function refreshDetail(){
  const c=db.customers.find(x=>x.id===activeId);if(!c)return;const t=totals(c);
  document.getElementById("detailName").textContent=c.name;
  document.getElementById("detailPhone").textContent=c.phone||"";
  document.getElementById("detailBalance").textContent=t.balance>0?money(t.balance):"خالص ✓";
  document.getElementById("balbox").classList.toggle("ok",t.balance<=0.004);
+ renderPlan(c,t);
  document.getElementById("detailTotals").textContent=`إجمالي البيع: ${money(t.sales)} · إجمالي القبض: ${money(t.paid)}`;
  document.getElementById("printHead").innerHTML=`<div style="text-align:center"><b style="font-size:20px">غــزالــه</b><div>كشف حساب: ${esc(c.name)}${c.phone?" · "+esc(c.phone):""}</div><div style="color:#666;font-size:12px">${new Date().toLocaleString("ar-EG")}</div></div><hr>`;
  document.getElementById("history").innerHTML=c.transactions.length?[...c.transactions].reverse().map(x=>{
