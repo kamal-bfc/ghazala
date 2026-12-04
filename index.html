@@ -317,7 +317,7 @@ function renderPlan(c,t){
 }
 function showPlanForm(){
  const c=db.customers.find(x=>x.id===activeId);if(!c)return;const t=totals(c);
- showForm("none");document.getElementById("planForm").classList.remove("hidden");
+ hideForms();document.getElementById("planForm").classList.remove("hidden");
  document.getElementById("planTotal").textContent=money(t.balance);
  document.getElementById("planN").value=4;document.getElementById("planEvery").value="month";
  previewPlan(true);
