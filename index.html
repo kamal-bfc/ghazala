@@ -101,6 +101,13 @@ label{display:block;font-size:14px;color:#66594f;margin:10px 0 5px;font-weight:7
 .inst:last-of-type{border-bottom:0}
 .inst.paid{color:var(--green)}.inst.late{color:var(--red);font-weight:800}
 .planbox .cancelplan{background:none;color:var(--red);text-decoration:underline;font-size:13px;padding:6px;font-weight:700}
+.q{font-size:14px;color:#66594f;font-weight:700;margin:12px 0 6px}
+.twopick{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.pickbtn{background:#efe6da;color:var(--brown);font-size:17px;padding:14px}
+.pickbtn.on{background:var(--brown);color:#fff}
+.chips .chip{background:#efe6da;color:var(--brown);font-size:15px;padding:10px 16px;border-radius:999px;font-weight:800}
+.chips .chip.on{background:var(--gold);color:#38251e}
+.instsum{font-size:13px;color:var(--muted);margin-top:8px;min-height:18px}
 .hidden{display:none!important}
 @media print{
   header,main,.no-print{display:none!important}
@@ -181,15 +188,7 @@ label{display:block;font-size:14px;color:#66594f;margin:10px 0 5px;font-weight:7
   <div id="planForm" class="formbox hidden no-print">
     <h3>📅 تقسيط الباقي</h3>
     <div>الباقي على العميل: <b id="planTotal"></b></div>
-    <label>على كام قسط؟</label>
-    <input id="planN" type="number" min="1" max="60" step="1" value="8" inputmode="numeric" oninput="previewPlan()">
-    <label>كل قد ايه؟</label>
-    <select id="planEvery" onchange="previewPlan(true)"><option value="2">كل يومين (٣ مرات في الأسبوع)</option><option value="3" selected>كل ٣ أيام (مرتين في الأسبوع)</option><option value="7">كل أسبوع</option><option value="14">كل أسبوعين</option><option value="month">كل شهر</option></select>
-    <div style="color:var(--muted);font-size:12px;margin-top:6px">٨ أقساط كل ٣ أيام = شهر تقريبًا</div>
-    <label>أول قسط امتى؟</label>
-    <input id="planStart" type="date" onchange="previewPlan()">
-    <div id="planPreview" style="margin-top:10px"></div>
-    <button class="savebtn" onclick="savePlan()">احفظ التقسيط</button>
+    <div id="custPicker"></div>
   </div>
 
   <!-- فورم البيع -->
@@ -200,12 +199,13 @@ label{display:block;font-size:14px;color:#66594f;margin:10px 0 5px;font-weight:7
       <div><span class="plabel">الكمية</span><input type="number" min="0" step="any" value="0" id="q_custom" oninput="calcInvoice()"></div>
       <div><span class="plabel">السعر</span><input type="number" min="0" step="0.01" value="0" id="p_custom" oninput="calcInvoice()"></div>
     </div>
-    <label>لو دفع حاجة دلوقتي اكتبها هنا (مش شرط)</label>
-    <input id="paidNow" type="number" min="0" step="0.01" placeholder="0">
-    <label>ميعاد السداد (مش شرط)</label>
-    <input id="dueDate" type="date">
-    <div class="chips"><button type="button" onclick="setDue(7)">بعد أسبوع</button><button type="button" onclick="setDue(14)">بعد أسبوعين</button><button type="button" onclick="setDue(30)">بعد شهر</button><button type="button" onclick="setDue(0)">من غير ميعاد</button></div>
     <div class="totalrow"><span>الإجمالي</span><b id="invoiceTotal">0 ج.م</b></div>
+    <div class="q">هيدفع إزاي؟</div>
+    <div class="twopick">
+      <button type="button" id="cashBtn" class="pickbtn on" onclick="setPayMode('cash')">💵 كاش</button>
+      <button type="button" id="instBtn" class="pickbtn" onclick="setPayMode('inst')">📅 تقسيط</button>
+    </div>
+    <div id="instBox" class="hidden"></div>
     <button class="savebtn" onclick="addInvoice()">احفظ البيع</button>
   </div>
 
@@ -285,7 +285,6 @@ function render(){
 /* ميعاد السداد */
 const ymd=d=>d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
 const fmtDue=v=>{const [y,m,d]=v.split("-").map(Number);return new Date(y,m-1,d).toLocaleDateString("ar-EG",{day:"numeric",month:"long"});};
-function setDue(days){const el=document.getElementById("dueDate");if(!days){el.value="";return;}const d=new Date();d.setDate(d.getDate()+days);el.value=ymd(d);}
 function editDue(tid){
  const {c,t}=findTx(tid);if(!t)return;
  const v=prompt("السداد بعد كام يوم من النهاردة؟ (اكتب رقم مثلاً 14، أو 0 لو عايز تلغي الميعاد)",t.due?"":"14");
@@ -345,31 +344,57 @@ function showPlanForm(){
  const c=db.customers.find(x=>x.id===activeId);if(!c)return;const t=totals(c);
  hideForms();document.getElementById("planForm").classList.remove("hidden");
  document.getElementById("planTotal").textContent=money(t.balance);
- document.getElementById("planN").value=8;document.getElementById("planEvery").value="3";
- previewPlan(true);
+ drawPicker("cust");
 }
-function previewPlan(resetStart){
- const c=db.customers.find(x=>x.id===activeId);if(!c)return;const total=totals(c).balance;
- const every=document.getElementById("planEvery").value;
- const startEl=document.getElementById("planStart");
- if(resetStart||!startEl.value){const today=ymd(new Date());startEl.value=every==="month"?addMonths(today,1):addDays(today,Number(every));}
- const n=Math.floor(Number(document.getElementById("planN").value));
- const pv=document.getElementById("planPreview");
- if(!(n>=1&&n<=60)){pv.textContent="اكتب عدد أقساط من 1 لـ 60";return;}
- const am=splitAmounts(total,n),ds=planDates(startEl.value,every,n);
- pv.innerHTML=am.map((a,k)=>`<div class="inst"><span>قسط ${k+1} · ${fmtDue(ds[k])}</span><b>${money(a)}</b></div>`).join("");
+/* اختيار الدفع: كاش ولا تقسيط */
+const PICK={sale:{mode:"cash",n:4,every:"3"},cust:{n:4,every:"3"}};
+const CNTS=[1,2,3,4,6,8];
+const FREQS=[["7","كل أسبوع"],["3","مرتين في الأسبوع"],["2","٣ مرات في الأسبوع"]];
+function setPayMode(m){
+ PICK.sale.mode=m;
+ document.getElementById("cashBtn").classList.toggle("on",m==="cash");
+ document.getElementById("instBtn").classList.toggle("on",m==="inst");
+ const box=document.getElementById("instBox");
+ box.classList.toggle("hidden",m!=="inst");
+ if(m==="inst")drawPicker("sale");
 }
-function savePlan(){
- const c=db.customers.find(x=>x.id===activeId);if(!c)return;const t=totals(c);
- const n=Math.floor(Number(document.getElementById("planN").value));
- const start=document.getElementById("planStart").value,every=document.getElementById("planEvery").value;
- if(!(n>=1&&n<=60)){alert("اكتب عدد أقساط صح");return;}
- if(!start){alert("اختار تاريخ أول قسط");return;}
- if(t.balance<=0.004){alert("مفيش باقي على العميل");return;}
- const am=splitAmounts(t.balance,n),ds=planDates(start,every,n);
+function pick(kind,key,v){PICK[kind][key]=key==="n"?Number(v):v;drawPicker(kind);}
+function pickerHTML(kind){
+ const st=PICK[kind];
+ return `<div class="q">على كام قسط؟</div><div class="chips">`+
+  CNTS.map(n=>`<button type="button" class="chip ${st.n===n?"on":""}" onclick="pick('${kind}','n',${n})">${n}</button>`).join("")+`</div>`+
+  `<div class="q">كل قد ايه؟</div><div class="chips">`+
+  FREQS.map(f=>`<button type="button" class="chip ${st.every===f[0]?"on":""}" onclick="pick('${kind}','every','${f[0]}')">${f[1]}</button>`).join("")+`</div>`+
+  `<div class="instsum" id="sum_${kind}"></div>`+
+  (kind==="cust"?`<button class="savebtn" onclick="saveCustPlan()">احفظ التقسيط</button>`:"");
+}
+function drawPicker(kind){
+ const box=document.getElementById(kind==="sale"?"instBox":"custPicker");
+ if(!box)return;box.innerHTML=pickerHTML(kind);updateSum(kind);
+}
+function pickerTotal(kind){
+ if(kind==="sale")return invoiceTotalNum();
+ const c=db.customers.find(x=>x.id===activeId);return c?totals(c).balance:0;
+}
+function updateSum(kind){
+ const el=document.getElementById("sum_"+kind);if(!el)return;
+ const st=PICK[kind],total=pickerTotal(kind);
+ if(!(total>0)){el.textContent="";return;}
+ const am=splitAmounts(total,st.n),ds=planDates(addDays(ymd(new Date()),Number(st.every)),st.every,st.n);
+ el.textContent=st.n>1?`${money(am[0])} كل قسط · أول واحد ${fmtDue(ds[0])}`:`دفعة واحدة ${money(total)} · ${fmtDue(ds[0])}`;
+}
+function startPlan(c,n,every){
+ const t=totals(c);if(!(t.balance>0.004))return false;
+ const am=splitAmounts(t.balance,n),ds=planDates(addDays(ymd(new Date()),Number(every)),every,n);
  c.plan={created:new Date().toISOString(),paidBefore:t.paid,total:t.balance,every,items:am.map((a,k)=>({due:ds[k],amount:a}))};
+ return true;
+}
+function saveCustPlan(){
+ const c=db.customers.find(x=>x.id===activeId);if(!c)return;
+ if(!startPlan(c,PICK.cust.n,PICK.cust.every)){alert("مفيش باقي على العميل");return;}
  save();refreshDetail();hideForms();
 }
+function invoiceTotalNum(){return invoiceLines().reduce((s,x)=>s+x.qty*x.price,0);}
 function cancelPlan(){
  const c=db.customers.find(x=>x.id===activeId);if(!c||!c.plan)return;
  if(!confirm("تلغي التقسيط؟ الحساب هيفضل زي ما هو، بس الأقساط هتتشال."))return;
@@ -495,7 +520,7 @@ function refreshDetail(){
 }
 function buildProductInputs(){
  document.getElementById("productInputs").innerHTML=PRODUCT_TYPES.map(p=>`<div class="prod"><b>${p.name}</b><div><span class="plabel">الكمية</span><input type="number" min="0" step="any" value="0" id="q_${p.id}" oninput="calcInvoice()"></div><div><span class="plabel">سعر الواحدة</span><input type="number" min="0" step="0.01" value="${db.settings.prices[p.id]||0}" id="p_${p.id}" oninput="calcInvoice()"></div></div>`).join("");
- document.getElementById("q_custom_name").value="";document.getElementById("q_custom").value=0;document.getElementById("p_custom").value=0;document.getElementById("paidNow").value="";document.getElementById("dueDate").value="";
+ document.getElementById("q_custom_name").value="";document.getElementById("q_custom").value=0;document.getElementById("p_custom").value=0;
 }
 function invoiceLines(){
  const lines=PRODUCT_TYPES.map(p=>({name:p.name,key:p.id,qty:Number(document.getElementById("q_"+p.id).value)||0,price:Number(document.getElementById("p_"+p.id).value)||0})).filter(x=>x.qty>0);
@@ -504,17 +529,16 @@ function invoiceLines(){
  if(cQty>0)lines.push({name:cName||"صنف آخر",key:"custom",qty:cQty,price:Number(document.getElementById("p_custom").value)||0});
  return lines;
 }
-function calcInvoice(){const total=invoiceLines().reduce((s,x)=>s+x.qty*x.price,0);document.getElementById("invoiceTotal").textContent=money(total);}
+function calcInvoice(){const total=invoiceTotalNum();document.getElementById("invoiceTotal").textContent=money(total);const ib=document.getElementById("instBox");if(ib&&!ib.classList.contains("hidden"))updateSum("sale");}
 function addInvoice(){
  const c=db.customers.find(x=>x.id===activeId);if(!c)return;const lines=invoiceLines();
  if(!lines.length){alert("اكتب كمية صنف واحد على الأقل");return;}
  if(lines.some(x=>x.price<=0)){alert("اكتب سعر كل صنف اخترت له كمية");return;}
  const total=lines.reduce((s,x)=>s+x.qty*x.price,0);
  lines.forEach(l=>{if(l.key&&l.key!=="custom")db.settings.prices[l.key]=l.price;});
- const due=document.getElementById("dueDate").value;
- const inv={id:uid(),type:"invoice",date:new Date().toISOString(),lines,total};if(due)inv.due=due;c.transactions.push(inv);
- const paidNow=Number(document.getElementById("paidNow").value)||0;
- if(paidNow>0)c.transactions.push({id:uid(),type:"payment",date:new Date().toISOString(),amount:paidNow,note:"دفعة مع الفاتورة"});
+ c.transactions.push({id:uid(),type:"invoice",date:new Date().toISOString(),lines,total});
+ if(PICK.sale.mode==="cash")c.transactions.push({id:uid(),type:"payment",date:new Date().toISOString(),amount:total,note:"دفع كاش"});
+ else startPlan(c,PICK.sale.n,PICK.sale.every);
  save();buildProductInputs();calcInvoice();refreshDetail();hideForms();
 }
 function addPayment(){
