@@ -43,15 +43,15 @@ const fmt=v=>{const p=v.split("-").map(Number);return new Date(p[0],p[1]-1,p[2])
 const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 function status(t){document.getElementById("status").textContent=t;}
 async function token(){
-  const saved=JSON.parse(localStorage.getItem("ghazala_tok")||"null");
+  const saved=JSON.parse(localStorage.getItem("ghazala_read_tok")||"null");
   if(saved&&saved.access_token&&Date.now()<saved.exp-60000)return saved;
-  const code=localStorage.getItem("ghazala_code");
+  const code=localStorage.getItem("ghazala_read_code");
   if(!code)throw new Error("nocode");
   const r=await fetch(SB_URL+"/auth/v1/token?grant_type=password",{method:"POST",headers:{"Content-Type":"application/json","apikey":SB_KEY},body:JSON.stringify({email:SB_EMAIL,password:code})});
   if(!r.ok)throw new Error("الكود مش مظبوط");
   const t=await r.json();
   const o={access_token:t.access_token,uid:t.user.id,exp:Date.now()+(t.expires_in||3600)*1000};
-  localStorage.setItem("ghazala_tok",JSON.stringify(o));return o;
+  localStorage.setItem("ghazala_read_tok",JSON.stringify(o));return o;
 }
 function totals(c){let sales=0,paid=0;for(const t of (c.transactions||[])){if(t.type==="invoice")sales+=t.total;else if(t.type==="payment")paid+=t.amount;}return {sales,paid,balance:sales-paid};}
 function planState(c){
@@ -100,7 +100,7 @@ async function load(){
 async function connect(){
   const v=document.getElementById("code").value.trim();
   if(!v)return;
-  localStorage.setItem("ghazala_code",v);localStorage.removeItem("ghazala_tok");
+  localStorage.setItem("ghazala_read_code",v);localStorage.removeItem("ghazala_read_tok");
   await load();
 }
 load();
