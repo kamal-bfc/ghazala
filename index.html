@@ -621,8 +621,26 @@ async function sbPush(){
   const r=await fetch(SB_URL+"/rest/v1/ghazala_ledger?on_conflict=id",{method:"POST",headers:{"apikey":SB_KEY,"Authorization":"Bearer "+sb.token,"Content-Type":"application/json","Prefer":"resolution=merge-duplicates,return=minimal"},body:JSON.stringify({id:sb.uid,payload:db,updated_at:now})});
   if(!r.ok){sbStatus("مش عارف يزامن · البيانات محفوظة على الموبايل","warn");return false;}
   localStorage.setItem("ghazala_sync",String(new Date(now).getTime()));
+  await sbReminders();
   sbStatus("متزامن ✓ · "+new Date().toLocaleTimeString("ar-EG",{hour:"2-digit",minute:"2-digit"}),"ok");return true;
  }catch(e){sbStatus("مش متصل بالسيرفر · البيانات محفوظة على الموبايل","warn");return false;}
+}
+async function sbReminders(){
+ try{
+  const today=ymd(new Date()),tom=ymd(new Date(Date.now()+86400000));
+  const alias=n=>String(n||"").trim().split(/\s+/).slice(0,2).join(" ");
+  const out=[];
+  for(const x of dueList())out.push({owner:sb.uid,due:today,label:alias(x.c.name),amount:Math.round(x.d.amount*100)/100});
+  for(const x of tomorrowList())out.push({owner:sb.uid,due:tom,label:alias(x.c.name),amount:Math.round(x.d.amount*100)/100});
+  const h={"apikey":SB_KEY,"Authorization":"Bearer "+sb.token};
+  const d=await fetch(SB_URL+"/rest/v1/ghazala_reminders?owner=eq."+sb.uid,{method:"DELETE",headers:h});
+  if(!d.ok)return false;
+  if(out.length){
+   const r=await fetch(SB_URL+"/rest/v1/ghazala_reminders",{method:"POST",headers:Object.assign({"Content-Type":"application/json","Prefer":"return=minimal"},h),body:JSON.stringify(out)});
+   if(!r.ok)return false;
+  }
+  return true;
+ }catch(e){return false;}
 }
 async function sbStart(){
  if(!sbCode()){sbStatus("مش متصل بالسيرفر · اضغط هنا للربط","warn");return;}
