@@ -75,29 +75,22 @@ function dues(c,day,exact){
   }
   return amount>0.004?{amount:amount,first:first,inst:inst}:null;
 }
-function rows(db,day,exact){
-  return (db.customers||[]).map(c=>({c:c,d:dues(c,day,exact)})).filter(x=>x.d).sort((a,b)=>a.d.first<b.d.first?-1:1);
-}
-function line(x){
-  return '<div class="row"><div><b>'+esc(x.c.name)+'</b><small>'+(x.d.inst?"قسط":"فاتورة")+' · '+fmt(x.d.first)+(x.c.phone?" · "+esc(x.c.phone):"")+'</small></div><span class="amt">'+money(x.d.amount)+'</span></div>';
-}
-function render(db,updated){
-  const today=ymd(new Date()),tomorrow=ymd(new Date(Date.now()+86400000));
-  const t=rows(db,today,false),n=rows(db,tomorrow,true);
-  document.getElementById("todayHead").textContent="النهاردة ("+t.length+")";
-  document.getElementById("tomHead").textContent="بكرة ("+n.length+")";
-  document.getElementById("todayList").innerHTML=t.length?t.map(line).join(""):'<div class="empty">مفيش حاجة</div>';
-  document.getElementById("tomList").innerHTML=n.length?n.map(line).join(""):'<div class="empty">مفيش حاجة</div>';
-  status("آخر تحديث للسيرفر: "+(updated?new Date(updated).toLocaleString("ar-EG"):"—"));
+function renderRows(t,n){
+ document.getElementById("todayHead").textContent="النهاردة ("+t.length+")";
+ document.getElementById("tomHead").textContent="بكرة ("+n.length+")";
+ const line=x=>'<div class="row"><div><b>'+esc(x.label)+'</b><small>'+fmt(x.due)+'</small></div><span class="amt">'+money(x.amount)+'</span></div>';
+ document.getElementById("todayList").innerHTML=t.length?t.map(line).join(""):'<div class="empty">مفيش حاجة</div>';
+ document.getElementById("tomList").innerHTML=n.length?n.map(line).join(""):'<div class="empty">مفيش حاجة</div>';
 }
 async function load(){
   try{
     const tk=await token();
-    const r=await fetch(SB_URL+"/rest/v1/ghazala_ledger?select=payload,updated_at&order=updated_at.desc&limit=1",{headers:{"apikey":SB_KEY,"Authorization":"Bearer "+tk.access_token}});
+    const r=await fetch(SB_URL+"/rest/v1/ghazala_reminders?select=due,label,amount&order=due.asc",{headers:{"apikey":SB_KEY,"Authorization":"Bearer "+tk.access_token}});
     if(!r.ok)throw new Error("مش عارف يقرأ");
     const list=await r.json();
-    if(!list.length){status("مفيش بيانات على السيرفر لسه");return;}
-    render(list[0].payload,list[0].updated_at);
+    if(!list.length){status("مفيش مستحقات مسجلة");renderRows([],[]);return;}
+    const today=ymd(new Date()),tom=ymd(new Date(Date.now()+86400000));
+    renderRows(list.filter(x=>x.due===today),list.filter(x=>x.due===tom));
     document.getElementById("codeBox").style.display="none";
   }catch(e){
     document.getElementById("codeBox").style.display="block";
