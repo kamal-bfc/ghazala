@@ -80,12 +80,14 @@ label{display:block;font-size:14px;color:#66594f;margin:10px 0 5px;font-weight:7
 .help-step b{color:var(--brown)}
 .duebox{background:#fff4f1;border:2px solid var(--red);border-radius:18px;padding:14px;margin-bottom:14px}
 .duebox h2{margin:0 0 10px;font-size:19px;color:var(--red)}
-.duerow{background:#fff;border:1px solid #f0d4cf;border-radius:14px;padding:12px;margin-bottom:8px}
-.duerow .top{display:flex;justify-content:space-between;align-items:center;gap:10px}
-.duerow b{font-size:17px}
-.duerow .amt{font-weight:800;color:var(--red);font-size:18px;white-space:nowrap}
-.duerow small{display:block;color:var(--muted);margin-top:3px}
-.duerow .wa{width:100%;margin-top:9px;background:#1e7a4c;color:#fff;font-size:16px;padding:12px}
+.duerow{display:flex;align-items:center;gap:10px;background:#fff;border:1px solid #f0d4cf;border-radius:14px;padding:10px 12px;margin-bottom:8px}
+.duerow .dinfo{flex:1;min-width:0}
+.duerow b{font-size:16px}
+.duerow .amt{font-weight:800;color:var(--red);font-size:17px;white-space:nowrap}
+.duerow small{display:block;color:var(--muted);margin-top:2px;font-size:12px}
+.waicon{background:#1e7a4c;color:#fff;border-radius:12px;padding:9px 11px;font-size:17px;line-height:1;flex-shrink:0}
+.tomobox .duerow{border-color:#ecd9ae}
+.tomobox .amt{color:#8a6209}
 .duebox .notif{background:none;color:var(--brown);text-decoration:underline;font-size:13px;padding:6px;font-weight:700}
 .tomobox{background:#fffbe9;border:2px solid #d9a521;border-radius:18px;padding:14px;margin-bottom:14px}
 .tomobox h2{margin:0 0 10px;font-size:19px;color:#8a6209}
@@ -390,7 +392,7 @@ function remindTomorrow(id){
 function renderTomorrow(){
  const el=document.getElementById("tomorrowBox");const list=tomorrowList();
  if(!list.length){el.classList.add("hidden");return;}
- el.innerHTML=`<h2>🔔 عليهم بكرة (${list.length})</h2>`+list.map(({c,d})=>`<div class="duerow"><div class="top"><b>${esc(c.name)}</b><span class="amt">${money(d.amount)}</span></div><small>${d.inst?"قسط · ":""}معاده بكرة ${fmtDue(d.first)}${c.phone?"":" · مفيش رقم، هتختار الشخص من واتساب"}</small><button class="wa" onclick="remindTomorrow('${c.id}')">📲 ابعتله تذكير واتساب</button></div>`).join("");
+ el.innerHTML=`<h2>🔔 عليهم بكرة (${list.length})</h2>`+list.map(({c,d})=>`<div class="duerow"><div class="dinfo"><b>${esc(c.name)}</b><small>${d.inst?"قسط · ":""}معاده بكرة ${fmtDue(d.first)}${c.phone?"":" · مفيش رقم"}</small></div><span class="amt">${money(d.amount)}</span><button class="waicon" title="ابعت تذكير واتساب" onclick="remindTomorrow('${c.id}')">📲</button></div>`).join("");
  el.classList.remove("hidden");
 }
 function dueDays(first){const [y,m,d]=first.split("-").map(Number);return Math.round((new Date(new Date().getFullYear(),new Date().getMonth(),new Date().getDate())-new Date(y,m-1,d))/86400000);}
@@ -407,7 +409,7 @@ function renderDue(){
  if(!list.length){el.classList.add("hidden");return;}
  const canNotif=("Notification" in window)&&Notification.permission==="default";
  el.innerHTML=`<h2>⏰ ميعادهم جه (${list.length})</h2>`+list.map(({c,d})=>{const n=dueDays(d.first);
-  return `<div class="duerow"><div class="top"><b>${esc(c.name)}</b><span class="amt">${money(d.amount)}</span></div><small>${d.inst?"قسط · ":""}${n>0?"متأخر "+n+" يوم":"ميعاده النهاردة"}${c.phone?"":" · مفيش رقم، هتختار الشخص من واتساب"}</small><button class="wa" onclick="remindWhatsapp('${c.id}')">📲 ابعتله تذكير واتساب</button></div>`;
+  return `<div class="duerow"><div class="dinfo"><b>${esc(c.name)}</b><small>${d.inst?"قسط · ":""}${n>0?"متأخر "+n+" يوم":"معاده النهاردة"}${c.phone?"":" · مفيش رقم"}</small></div><span class="amt">${money(d.amount)}</span><button class="waicon" title="ابعت تذكير واتساب" onclick="remindWhatsapp('${c.id}')">📲</button></div>`;
  }).join("")+(canNotif?`<button class="notif" onclick="enableNotif()">🔔 نبّهني لما أفتح التطبيق</button>`:"");
  el.classList.remove("hidden");
  maybeNotify(list);
