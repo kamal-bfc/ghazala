@@ -87,6 +87,9 @@ label{display:block;font-size:14px;color:#66594f;margin:10px 0 5px;font-weight:7
 .duerow small{display:block;color:var(--muted);margin-top:3px}
 .duerow .wa{width:100%;margin-top:9px;background:#1e7a4c;color:#fff;font-size:16px;padding:12px}
 .duebox .notif{background:none;color:var(--brown);text-decoration:underline;font-size:13px;padding:6px;font-weight:700}
+.tomobox{background:#fffbe9;border:2px solid #d9a521;border-radius:18px;padding:14px;margin-bottom:14px}
+.tomobox h2{margin:0 0 10px;font-size:19px;color:#8a6209}
+.tomobox .amt{color:#8a6209}
 .chips{display:flex;gap:6px;margin-top:6px;flex-wrap:wrap}
 .chips button{background:#efe6da;color:var(--brown);font-size:13px;padding:8px 12px;border-radius:999px}
 .planbtn{width:100%;background:#efe6da;color:var(--brown);font-size:16px;margin-bottom:6px}
@@ -115,6 +118,7 @@ label{display:block;font-size:14px;color:#66594f;margin:10px 0 5px;font-weight:7
   <div id="backupWarn" class="warn hidden"></div>
 
   <div id="dueBox" class="duebox hidden"></div>
+  <div id="tomorrowBox" class="tomobox hidden"></div>
 
   <div class="bigstat" id="bigstat">
     <small>الباقي على العملاء كلهم</small>
@@ -176,9 +180,10 @@ label{display:block;font-size:14px;color:#66594f;margin:10px 0 5px;font-weight:7
     <h3>📅 تقسيط الباقي</h3>
     <div>الباقي على العميل: <b id="planTotal"></b></div>
     <label>على كام قسط؟</label>
-    <input id="planN" type="number" min="1" max="60" step="1" value="4" inputmode="numeric" oninput="previewPlan()">
+    <input id="planN" type="number" min="1" max="60" step="1" value="8" inputmode="numeric" oninput="previewPlan()">
     <label>كل قد ايه؟</label>
-    <select id="planEvery" onchange="previewPlan(true)"><option value="7">كل أسبوع</option><option value="14">كل أسبوعين</option><option value="month" selected>كل شهر</option></select>
+    <select id="planEvery" onchange="previewPlan(true)"><option value="2">كل يومين (٣ مرات في الأسبوع)</option><option value="3" selected>كل ٣ أيام (مرتين في الأسبوع)</option><option value="7">كل أسبوع</option><option value="14">كل أسبوعين</option><option value="month">كل شهر</option></select>
+    <div style="color:var(--muted);font-size:12px;margin-top:6px">٨ أقساط كل ٣ أيام = شهر تقريبًا</div>
     <label>أول قسط امتى؟</label>
     <input id="planStart" type="date" onchange="previewPlan()">
     <div id="planPreview" style="margin-top:10px"></div>
@@ -273,7 +278,7 @@ function render(){
  document.getElementById("bigstat").classList.toggle("settled",b<=0);
  document.getElementById("todayLine").textContent=(ts||tp)?`النهاردة: مبيعات ${money(ts)} · قبض ${money(tp)}`:"";
  const cb=document.getElementById("custCount");if(cb)cb.textContent=db.customers.length;
- renderCustomers();renderBackupWarn();renderDue();
+ renderCustomers();renderBackupWarn();renderDue();renderTomorrow();
 }
 /* ميعاد السداد */
 const ymd=d=>d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
@@ -302,19 +307,22 @@ function planState(c){
  const items=c.plan.items.map(i=>{const cover=Math.min(pool,i.amount);pool-=cover;return {due:i.due,amount:i.amount,left:Math.round((i.amount-cover)*100)/100};});
  return {items,leftover:pool,done:items.every(i=>i.left<=0.004)};
 }
-function dueInfo(c){
+function dueInfo(c,mode){
  const today=ymd(new Date());
+ const tomorrow=ymd(new Date(Date.now()+86400000));
+ const isNext=mode==="tomorrow";
+ const hit=d=>isNext?d===tomorrow:d<=today;
  const ps=planState(c);
  let pay=c.transactions.filter(t=>t.type==="payment").reduce((s,t)=>s+t.amount,0);
  let inv=c.transactions.filter(t=>t.type==="invoice").sort((a,b)=>new Date(a.date)-new Date(b.date));
  let amount=0,first=null,inst=0;
  if(ps){
   pay=ps.leftover;inv=inv.filter(i=>new Date(i.date)>new Date(c.plan.created));
-  for(const i of ps.items){if(i.left>0.004&&i.due<=today){amount+=i.left;inst++;if(!first||i.due<first)first=i.due;}}
+  for(const i of ps.items){if(i.left>0.004&&hit(i.due)){amount+=i.left;inst++;if(!first||i.due<first)first=i.due;}}
  }
  for(const i of inv){
   const cover=Math.min(pay,i.total);pay-=cover;const left=i.total-cover;
-  if(left>0.004&&i.due&&i.due<=today){amount+=left;if(!first||i.due<first)first=i.due;}
+  if(left>0.004&&i.due&&hit(i.due)){amount+=left;if(!first||i.due<first)first=i.due;}
  }
  return amount>0.004?{amount,first,inst}:null;
 }
@@ -335,7 +343,7 @@ function showPlanForm(){
  const c=db.customers.find(x=>x.id===activeId);if(!c)return;const t=totals(c);
  hideForms();document.getElementById("planForm").classList.remove("hidden");
  document.getElementById("planTotal").textContent=money(t.balance);
- document.getElementById("planN").value=4;document.getElementById("planEvery").value="month";
+ document.getElementById("planN").value=8;document.getElementById("planEvery").value="3";
  previewPlan(true);
 }
 function previewPlan(resetStart){
@@ -367,6 +375,23 @@ function cancelPlan(){
 }
 function dueList(){
  return db.customers.map(c=>({c,d:dueInfo(c)})).filter(x=>x.d).sort((a,b)=>a.d.first<b.d.first?-1:1);
+}
+function tomorrowList(){
+ return db.customers.map(c=>({c,d:dueInfo(c,"tomorrow")})).filter(x=>x.d).sort((a,b)=>a.d.first<b.d.first?-1:1);
+}
+function tomorrowText(c,d){
+ return `السلام عليكم يا ${c.name} 🌹\nتذكير بسيط من غزاله: ${d.inst?(d.inst>1?"ميعاد "+d.inst+" أقساط":"ميعاد قسط")+" بمبلغ":"ميعاد سداد"} ${money(d.amount)} بكرة (${fmtDue(d.first)}).\nياريت تجهزه. شكرًا ليك 🙏`;
+}
+function remindTomorrow(id){
+ const x=tomorrowList().find(y=>y.c.id===id);if(!x)return;
+ let phone=(x.c.phone||"").replace(/[^\d]/g,"");if(phone.startsWith("0"))phone="2"+phone;
+ window.open(`https://wa.me/${phone}?text=${encodeURIComponent(tomorrowText(x.c,x.d))}`,"_blank");
+}
+function renderTomorrow(){
+ const el=document.getElementById("tomorrowBox");const list=tomorrowList();
+ if(!list.length){el.classList.add("hidden");return;}
+ el.innerHTML=`<h2>🔔 عليهم بكرة (${list.length})</h2>`+list.map(({c,d})=>`<div class="duerow"><div class="top"><b>${esc(c.name)}</b><span class="amt">${money(d.amount)}</span></div><small>${d.inst?"قسط · ":""}معاده بكرة ${fmtDue(d.first)}${c.phone?"":" · مفيش رقم، هتختار الشخص من واتساب"}</small><button class="wa" onclick="remindTomorrow('${c.id}')">📲 ابعتله تذكير واتساب</button></div>`).join("");
+ el.classList.remove("hidden");
 }
 function dueDays(first){const [y,m,d]=first.split("-").map(Number);return Math.round((new Date(new Date().getFullYear(),new Date().getMonth(),new Date().getDate())-new Date(y,m-1,d))/86400000);}
 function reminderText(c,d){
