@@ -122,6 +122,7 @@ label{display:block;font-size:14px;color:#66594f;margin:10px 0 5px;font-weight:7
 <main>
   <div id="backupWarn" class="warn hidden"></div>
   <div id="syncLine" class="syncline" onclick="openConnect()"></div>
+  <button id="pushBtn" class="syncline" style="display:block;margin:0 auto 12px;border:1px dashed var(--line);background:#fff;border-radius:10px;padding:8px 12px;font:inherit;font-size:12px" onclick="enablePush()">🔔 فعّل تنبيه الأقساط على الموبايل ده</button>
 
   <div id="dueBox" class="duebox hidden"></div>
   <div id="tomorrowBox" class="tomobox hidden"></div>
@@ -642,6 +643,28 @@ async function sbReminders(){
   return true;
  }catch(e){return false;}
 }
+const VAPID_PUB="BJQ4CENKG7fEpm96dpc32TSl2quckeq1Gs_NtIO6K0NSQG3wrgJ4iFnsKCrUfpdR2rTFUVSQBNYPag4-DRVIdT4";
+function b64u(x){const p="=".repeat((4-x.length%4)%4),r=(x+p).replace(/-/g,"+").replace(/_/g,"/"),raw=atob(r);return Uint8Array.from([...raw].map(c=>c.charCodeAt(0)));}
+function pushUi(){const b=document.getElementById("pushBtn");if(!b)return;
+ if(!("serviceWorker" in navigator)||!("PushManager" in window)||!("Notification" in window)){b.style.display="none";return;}
+ if(Notification.permission==="granted"&&localStorage.getItem("ghazala_push")==="1"){b.textContent="🔔 التنبيه شغال على الموبايل ده";b.disabled=true;b.style.border="0";b.style.color="var(--green)";}
+ else if(Notification.permission==="denied"){b.textContent="التنبيه مقفول من إعدادات الموبايل";b.disabled=true;}}
+async function enablePush(){
+ const b=document.getElementById("pushBtn");
+ try{
+  if(!("serviceWorker" in navigator)||!("PushManager" in window)){alert("الموبايل ده مش بيدعم التنبيهات");return;}
+  const perm=await Notification.requestPermission();
+  if(perm!=="granted"){alert("لازم تسمح بالتنبيهات عشان توصلك");pushUi();return;}
+  if(!(await sbEnsure())){alert("اربط السيرفر الأول (دوس على سطر الربط)");return;}
+  const reg=await navigator.serviceWorker.ready;
+  let sub=await reg.pushManager.getSubscription();
+  if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64u(VAPID_PUB)});
+  const j=sub.toJSON();
+  const r=await fetch(SB_URL+"/rest/v1/ghazala_push?on_conflict=endpoint",{method:"POST",headers:{"apikey":SB_KEY,"Authorization":"Bearer "+sb.token,"Content-Type":"application/json","Prefer":"resolution=merge-duplicates,return=minimal"},body:JSON.stringify({endpoint:j.endpoint,owner:sb.uid,sub:j,updated_at:new Date().toISOString()})});
+  if(!r.ok){alert("مش قادر يسجل الموبايل على السيرفر");return;}
+  localStorage.setItem("ghazala_push","1");pushUi();alert("تمام ✓ التنبيه اتفعّل");
+ }catch(e){alert("حصلت مشكلة في تفعيل التنبيه");}
+}
 async function sbStart(){
  if(!sbCode()){sbStatus("مش متصل بالسيرفر · اضغط هنا للربط","warn");return;}
  sbStatus("بيزامن...","");
@@ -671,7 +694,7 @@ if(isInstalled()){const b=document.getElementById("installBtn");b.textContent="�
 document.querySelectorAll(".overlay").forEach(o=>o.addEventListener("click",e=>{if(e.target===o)o.classList.remove("show");}));
 if("serviceWorker" in navigator && location.protocol.startsWith("http"))navigator.serviceWorker.register("./sw.js").catch(()=>{});
 render();
-sbStart();
+sbStart();pushUi();
 </script>
 </body>
 </html>
