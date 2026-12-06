@@ -85,12 +85,14 @@ function renderRows(t,n){
 async function load(){
   try{
     const tk=await token();
-    const r=await fetch(SB_URL+"/rest/v1/ghazala_reminders?select=due,label,amount&order=due.asc",{headers:{"apikey":SB_KEY,"Authorization":"Bearer "+tk.access_token}});
+    const r=await fetch(SB_URL+"/rest/v1/ghazala_reminders?select=due,label,amount,updated_at&order=due.asc",{headers:{"apikey":SB_KEY,"Authorization":"Bearer "+tk.access_token}});
     if(!r.ok)throw new Error("مش عارف يقرأ");
     const list=await r.json();
     if(!list.length){status("مفيش مستحقات مسجلة");renderRows([],[]);return;}
     const today=ymd(new Date()),tom=ymd(new Date(Date.now()+86400000));
     renderRows(list.filter(x=>x.due===today),list.filter(x=>x.due===tom));
+    const last=list.map(x=>new Date(x.updated_at).getTime()).sort((a,b)=>b-a)[0];
+    status("آخر تحديث من التطبيق: "+(last?new Date(last).toLocaleString("ar-EG"):"—"));
     document.getElementById("codeBox").style.display="none";
   }catch(e){
     document.getElementById("codeBox").style.display="block";
