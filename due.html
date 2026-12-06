@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>غزاله - المستحقات</title>
+<style>
+body{margin:0 auto;background:#f7f2ec;color:#2d211c;font-family:system-ui,-apple-system,"Segoe UI",Tahoma,Arial,sans-serif;font-size:17px;padding:16px;max-width:560px}
+h1{font-size:22px;margin:0 0 4px}
+h2{font-size:18px;margin:22px 0 8px}
+h2.today{color:#b23c3c}
+h2.tom{color:#8a6209}
+.row{background:#fff;border:1px solid #ece3d8;border-radius:12px;padding:10px 12px;margin-bottom:8px;display:flex;justify-content:space-between;gap:10px}
+.row small{display:block;color:#82766d;font-size:12px;margin-top:2px}
+.amt{font-weight:800;white-space:nowrap}
+#todayList .amt{color:#b23c3c}
+#tomList .amt{color:#8a6209}
+.empty{color:#82766d;padding:10px 0}
+#status{color:#82766d;font-size:12px;margin-bottom:10px}
+input{width:100%;border:1.5px solid #ddd0c2;border-radius:12px;padding:12px;font:inherit;box-sizing:border-box;text-align:center}
+button{width:100%;border:0;border-radius:12px;padding:13px;font:inherit;font-weight:800;background:#38251e;color:#fff;margin-top:8px}
+</style>
+</head>
+<body>
+<h1>مستحقات غزاله</h1>
+<div id="status"></div>
+<div id="codeBox" style="display:none">
+  <div style="color:#82766d;font-size:13px;margin-bottom:8px">اكتب كود التطبيق</div>
+  <input id="code" autocomplete="off" placeholder="الكود">
+  <button onclick="connect()">عرض</button>
+</div>
+<h2 class="today" id="todayHead">النهاردة</h2>
+<div id="todayList"></div>
+<h2 class="tom" id="tomHead">بكرة</h2>
+<div id="tomList"></div>
+<script>
+const SB_URL="https://wnimwhpmdhkoolfottvh.supabase.co";
+const SB_KEY="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InduaW13aHBtZGhrb29sZm90dHZoIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY1NjMzMjEsImV4cCI6MjExMjEzOTMyMX0.4936t2WUiSFFO2TAxjHrlHHz6hywKR3vFar1olqnuGc";
+const SB_EMAIL="ghazala@kamal-bfc.dev";
+const money=n=>(Number(n)||0).toLocaleString("ar-EG",{maximumFractionDigits:2})+" ج";
+const ymd=d=>d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
+const fmt=v=>{const p=v.split("-").map(Number);return new Date(p[0],p[1]-1,p[2]).toLocaleDateString("ar-EG",{day:"numeric",month:"long"});};
+const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+function status(t){document.getElementById("status").textContent=t;}
+async function token(){
+  const saved=JSON.parse(localStorage.getItem("ghazala_tok")||"null");
+  if(saved&&saved.access_token&&Date.now()<saved.exp-60000)return saved;
+  const code=localStorage.getItem("ghazala_code");
+  if(!code)throw new Error("nocode");
+  const r=await fetch(SB_URL+"/auth/v1/token?grant_type=password",{method:"POST",headers:{"Content-Type":"application/json","apikey":SB_KEY},body:JSON.stringify({email:SB_EMAIL,password:code})});
+  if(!r.ok)throw new Error("الكود مش مظبوط");
+  const t=await r.json();
+  const o={access_token:t.access_token,uid:t.user.id,exp:Date.now()+(t.expires_in||3600)*1000};
+  localStorage.setItem("ghazala_tok",JSON.stringify(o));return o;
+}
+function totals(c){let sales=0,paid=0;for(const t of (c.transactions||[])){if(t.type==="invoice")sales+=t.total;else if(t.type==="payment")paid+=t.amount;}return {sales,paid,balance:sales-paid};}
+function planState(c){
+  if(!c.plan||!Array.isArray(c.plan.items))return null;
+  let pool=Math.max(0,totals(c).paid-(c.plan.paidBefore||0));
+  const items=c.plan.items.map(i=>{const cover=Math.min(pool,i.amount);pool-=cover;return {due:i.due,amount:i.amount,left:Math.round((i.amount-cover)*100)/100};});
+  return {items,leftover:pool};
+}
+function dues(c,day,exact){
+  const ps=planState(c);let amount=0,first=null,inst=0;
+  let pay=(c.transactions||[]).filter(t=>t.type==="payment").reduce((s,t)=>s+t.amount,0);
+  let inv=(c.transactions||[]).filter(t=>t.type==="invoice").sort((a,b)=>new Date(a.date)-new Date(b.date));
+  const hit=d=>exact?d===day:d<=day;
+  if(ps){
+    pay=ps.leftover;inv=inv.filter(i=>new Date(i.date)>new Date(c.plan.created));
+    for(const i of ps.items){if(i.left>0.004&&hit(i.due)){amount+=i.left;inst++;if(!first||i.due<first)first=i.due;}}
+  }
+  for(const i of inv){
+    const cover=Math.min(pay,i.total);pay-=cover;const left=i.total-cover;
+    if(left>0.004&&i.due&&hit(i.due)){amount+=left;if(!first||i.due<first)first=i.due;}
+  }
+  return amount>0.004?{amount:amount,first:first,inst:inst}:null;
+}
+function rows(db,day,exact){
+  return (db.customers||[]).map(c=>({c:c,d:dues(c,day,exact)})).filter(x=>x.d).sort((a,b)=>a.d.first<b.d.first?-1:1);
+}
+function line(x){
+  return '<div class="row"><div><b>'+esc(x.c.name)+'</b><small>'+(x.d.inst?"قسط":"فاتورة")+' · '+fmt(x.d.first)+(x.c.phone?" · "+esc(x.c.phone):"")+'</small></div><span class="amt">'+money(x.d.amount)+'</span></div>';
+}
+function render(db,updated){
+  const today=ymd(new Date()),tomorrow=ymd(new Date(Date.now()+86400000));
+  const t=rows(db,today,false),n=rows(db,tomorrow,true);
+  document.getElementById("todayHead").textContent="النهاردة ("+t.length+")";
+  document.getElementById("tomHead").textContent="بكرة ("+n.length+")";
+  document.getElementById("todayList").innerHTML=t.length?t.map(line).join(""):'<div class="empty">مفيش حاجة</div>';
+  document.getElementById("tomList").innerHTML=n.length?n.map(line).join(""):'<div class="empty">مفيش حاجة</div>';
+  status("آخر تحديث للسيرفر: "+(updated?new Date(updated).toLocaleString("ar-EG"):"—"));
+}
+async function load(){
+  try{
+    const tk=await token();
+    const r=await fetch(SB_URL+"/rest/v1/ghazala_ledger?select=payload,updated_at&order=updated_at.desc&limit=1",{headers:{"apikey":SB_KEY,"Authorization":"Bearer "+tk.access_token}});
+    if(!r.ok)throw new Error("مش عارف يقرأ");
+    const list=await r.json();
+    if(!list.length){status("مفيش بيانات على السيرفر لسه");return;}
+    render(list[0].payload,list[0].updated_at);
+    document.getElementById("codeBox").style.display="none";
+  }catch(e){
+    document.getElementById("codeBox").style.display="block";
+    status(e.message==="nocode"?"محتاج الكود":e.message);
+  }
+}
+async function connect(){
+  const v=document.getElementById("code").value.trim();
+  if(!v)return;
+  localStorage.setItem("ghazala_code",v);localStorage.removeItem("ghazala_tok");
+  await load();
+}
+load();
+</script>
+</body>
+</html>
