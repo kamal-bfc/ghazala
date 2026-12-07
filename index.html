@@ -657,12 +657,15 @@ async function sbPull(){
  if(!r.ok)throw new Error("pull");
  const rows=await r.json();
  if(!rows.length)return false;
- const srv=rows[0],local=Number(localStorage.getItem("ghazala_sync")||0),srvTime=new Date(srv.updated_at).getTime();
- if(srvTime>local+1500&&srv.payload&&Array.isArray(srv.payload.customers)){
-  db=srv.payload;if(!db.settings)db.settings={prices:{}};
-  localStorage.setItem("ghazala_db",JSON.stringify(db));localStorage.setItem("ghazala_sync",String(srvTime));return true;
- }
- return false;
+ const srv=rows[0];
+ if(!srv.payload||!Array.isArray(srv.payload.customers))return false;
+ const before=JSON.stringify(db);
+ db=mergeLedger(db,srv.payload);
+ if(!db.settings)db.settings={prices:{}};
+ const changed=JSON.stringify(db)!==before;
+ localStorage.setItem("ghazala_db",JSON.stringify(db));
+ localStorage.setItem("ghazala_sync",String(new Date(srv.updated_at).getTime()||Date.now()));
+ return changed;
 }
 async function sbPush(){
  try{
@@ -714,10 +717,60 @@ async function enablePush(){
   localStorage.setItem("ghazala_push","1");pushUi();alert("تمام ✓ التنبيه اتفعّل");
  }catch(e){alert("حصلت مشكلة في تفعيل التنبيه");}
 }
+function dbSnapshot(why){
+ try{localStorage.setItem("ghazala_db_pre_sync",JSON.stringify({at:new Date().toISOString(),why:why||"",db:db}));}catch(e){}
+}
+function mergePlan(a,b){
+ if(!a)return b||null;if(!b)return a;
+ const ia=(a.items||[]).length,ib=(b.items||[]).length;
+ const base=ib>ia?b:(ia>ib?a:((new Date(b.created||0)>new Date(a.created||0))?b:a));
+ const other=base===a?b:a;
+ const items=new Map();
+ for(const it of (base.items||[]))if(it&&it.due)items.set(String(it.due),it);
+ for(const it of (other.items||[])){if(!it||!it.due)continue;const k=String(it.due);
+  if(!items.has(k)){items.set(k,it);continue;}
+  const x=items.get(k),y=it;
+  items.set(k,(Number(y.amount)||0)>(Number(x.amount)||0)?y:x);}
+ const out=Object.assign({},other,base);
+ out.items=[...items.values()].sort((p,q)=>String(p.due)<String(q.due)?-1:1);
+ out.total=Math.max(Number(a.total)||0,Number(b.total)||0);
+ out.paidBefore=Math.max(Number(a.paidBefore)||0,Number(b.paidBefore)||0);
+ out.created=base.created||other.created;
+ return out;
+}
+function mergeLedger(local,srv){
+ const map=new Map();
+ const add=(c)=>{
+  if(!c||typeof c!=="object")return;
+  const id=String(c.id||"");if(!id)return;
+  if(!map.has(id)){map.set(id,{id:id,name:c.name||"",phone:c.phone||"",address:c.address||"",createdAt:c.createdAt||"",transactions:Array.isArray(c.transactions)?c.transactions.slice():[],plan:c.plan||null});return;}
+  const t=map.get(id);
+  for(const f of ["name","phone","address","createdAt"])if(!t[f]&&c[f])t[f]=c[f];
+  t.plan=mergePlan(t.plan,c.plan);
+  const tx=new Map();
+  for(const x of (t.transactions||[]))tx.set(String(x.id||JSON.stringify(x)),x);
+  for(const x of (c.transactions||[])){
+   const k=String(x.id||JSON.stringify(x));
+   if(!tx.has(k)){tx.set(k,x);continue;}
+   const p=tx.get(k),q=x;
+   const dp=new Date(p.date||0).getTime()||0,dq=new Date(q.date||0).getTime()||0;
+   tx.set(k,dq>dp?q:p);
+  }
+  t.transactions=[...tx.values()].sort((p,q)=>String(p.date||"")<String(q.date||"")?-1:1);
+ };
+ for(const c of ((local&&local.customers)||[]))add(c);
+ for(const c of ((srv&&srv.customers)||[]))add(c);
+ const out={customers:[...map.values()],settings:{prices:{}}};
+ const sp=Object.assign({},((srv&&srv.settings)||{}).prices||{},((local&&local.settings)||{}).prices||{});
+ out.settings=Object.assign({},(srv&&srv.settings)||{},(local&&local.settings)||{},{prices:sp});
+ const lb=[(srv&&srv.settings&&srv.settings.lastBackup)||"",(local&&local.settings&&local.settings.lastBackup)||""].sort();
+ if(lb[1])out.settings.lastBackup=lb[1];
+ return out;
+}
 async function sbStart(){
  if(!sbCode()){sbStatus("مش متصل بالسيرفر · اضغط هنا للربط","warn");return;}
  sbStatus("بيزامن...","");
- try{const changed=await sbPull();if(changed)render();await sbPush();}
+ try{dbSnapshot("auto-before-sync");const changed=await sbPull();if(changed)render();await sbPush();}
  catch(e){sbStatus("مش متصل بالسيرفر · البيانات محفوظة على الموبايل","warn");}
 }
 function openConnect(){document.getElementById("codeInput").value="";show("connect");setTimeout(()=>document.getElementById("codeInput").focus(),100);}
@@ -725,7 +778,7 @@ async function connectNow(){
  const code=document.getElementById("codeInput").value.trim();
  if(!code){alert("اكتب الكود");return;}
  const btn=document.getElementById("connectBtn");btn.disabled=true;btn.textContent="بيحاول...";
- try{await sbAuth(code);hide("connect");sbStatus("بيزامن...","");const ch=await sbPull();render();await sbPush();if(ch)render();}
+ try{await sbAuth(code);hide("connect");dbSnapshot("before-reconnect");sbStatus("بيزامن...","");const ch=await sbPull();render();await sbPush();if(ch)render();}
  catch(e){alert("الكود مش مظبوط");}
  finally{btn.disabled=false;btn.textContent="ربط";}
 }
