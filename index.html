@@ -16,7 +16,7 @@ header{background:var(--brown);color:#fff;padding:14px;text-align:center}
 header p{margin:2px 0 0;color:#e8d9ca;font-size:13px}
 #installBtn{display:inline-flex;align-items:center;gap:7px;margin-top:10px;background:var(--gold);color:#38251e;border:0;border-radius:999px;padding:10px 24px;font:inherit;font-weight:800;font-size:15px;cursor:pointer}
 #installBtn.installed{background:#4a7a5f;color:#fff}
-main{max-width:560px;margin:auto;padding:14px}
+main{max-width:560px;margin:auto;padding:14px 14px 92px}
 .bigstat{background:#fff;border:1px solid var(--line);border-radius:18px;padding:16px;text-align:center;margin-bottom:14px}
 .bigstat small{color:var(--muted);font-size:14px}
 .bigstat strong{display:block;font-size:30px;margin-top:4px;color:var(--red)}
@@ -104,6 +104,12 @@ label{display:block;font-size:14px;color:#66594f;margin:10px 0 5px;font-weight:7
 .syncline{margin:0 0 12px;text-align:center;font-size:12px;color:var(--muted);cursor:pointer}
 .syncline.ok{color:var(--green)}
 .syncline.warn{color:#8a6209}
+.pagehead{font-size:20px;margin:6px 0 10px;color:var(--brown)}
+.tabbar{position:fixed;left:0;right:0;bottom:0;display:flex;background:#fff;border-top:1px solid var(--line);padding:6px 6px calc(6px + env(safe-area-inset-bottom));z-index:4;box-shadow:0 -2px 10px #0000000d}
+.tabbar button{flex:1;background:none;border:0;padding:6px 2px;border-radius:14px;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:12px;font-weight:800;color:var(--muted)}
+.tabbar button .ti{font-size:21px;line-height:1}
+.tabbar button.on{color:var(--brown);background:#f5ece1}
+.tabbar .badge{background:var(--red);color:#fff;border-radius:999px;font-size:11px;padding:1px 7px;margin-top:-2px}
 .hidden{display:none!important}
 @media print{
   header,main,.no-print{display:none!important}
@@ -120,12 +126,10 @@ label{display:block;font-size:14px;color:#66594f;margin:10px 0 5px;font-weight:7
   <button id="installBtn" onclick="installApp()">⬇ تثبيت على الشاشة</button>
 </header>
 <main>
+ <div id="pageHome">
   <div id="backupWarn" class="warn hidden"></div>
   <div id="syncLine" class="syncline" onclick="openConnect()"></div>
   <button id="pushBtn" class="syncline" style="display:block;margin:0 auto 12px;border:1px dashed var(--line);background:#fff;border-radius:10px;padding:8px 12px;font:inherit;font-size:12px" onclick="enablePush()">🔔 فعّل تنبيه الأقساط على الموبايل ده</button>
-
-  <div id="dueBox" class="duebox hidden"></div>
-  <div id="tomorrowBox" class="tomobox hidden"></div>
 
   <div class="bigstat" id="bigstat">
     <small>الباقي على العملاء كلهم</small>
@@ -145,7 +149,29 @@ label{display:block;font-size:14px;color:#66594f;margin:10px 0 5px;font-weight:7
     <input id="restoreFile" type="file" accept="application/json" class="hidden" onchange="restoreBackup(event)">
     <div style="color:var(--muted);font-size:12px;margin-top:8px">الحسابات متسجلة على هذا الجهاز. نزّل نسخة احتياطية كل فترة.</div>
   </div>
+ </div>
+
+ <!-- صفحة العملاء -->
+ <div id="pageCust" class="page hidden">
+  <h2 class="pagehead">العملاء</h2>
+  <input id="search" class="search" placeholder="🔍 ابحث بالاسم أو التليفون أو العنوان" oninput="renderCustomers()">
+  <div id="customers"></div>
+ </div>
+
+ <!-- صفحة المستحقات -->
+ <div id="pageDues" class="page hidden">
+  <h2 class="pagehead">المستحقات</h2>
+  <div id="dueBox" class="duebox hidden"></div>
+  <div id="tomorrowBox" class="tomobox hidden"></div>
+  <div id="duesEmpty" class="empty">مفيش مستحقات دلوقتي ✓</div>
+ </div>
 </main>
+
+<nav class="tabbar no-print">
+ <button data-tab="home" class="on" onclick="goTab('home')"><span class="ti">🏠</span>الرئيسية</button>
+ <button data-tab="cust" onclick="goTab('cust')"><span class="ti">👥</span>العملاء</button>
+ <button data-tab="dues" onclick="goTab('dues')"><span class="ti">⏰</span>المستحقات<span class="badge hidden" id="duesBadge"></span></button>
+</nav>
 
 <!-- عميل جديد -->
 <div id="newCust" class="overlay">
@@ -155,6 +181,8 @@ label{display:block;font-size:14px;color:#66594f;margin:10px 0 5px;font-weight:7
   <input id="customerName" placeholder="مثلاً: محل أحمد">
   <label>رقم التليفون (مش شرط)</label>
   <input id="customerPhone" inputmode="tel" placeholder="01xxxxxxxxx">
+  <label>العنوان (مش شرط)</label>
+  <input id="customerAddress" placeholder="مثلاً: شارع الجيش، المنصورة">
   <button class="savebtn" onclick="addCustomer()">حفظ العميل</button>
  </div>
 </div>
@@ -234,15 +262,6 @@ label{display:block;font-size:14px;color:#66594f;margin:10px 0 5px;font-weight:7
  </div>
 </div>
 
-<!-- قائمة العملاء -->
-<div id="custList" class="overlay">
- <div class="sheet no-print">
-  <div class="sheet-head"><h2>العملاء</h2><button class="x" onclick="hide('custList')">✕</button></div>
-  <input id="search" class="search" placeholder="🔍 ابحث عن عميل..." oninput="renderCustomers()" style="margin-top:12px">
-  <div id="customers"></div>
- </div>
-</div>
-
 <!-- ربط السيرفر -->
 <div id="connect" class="overlay">
  <div class="sheet no-print">
@@ -295,7 +314,7 @@ function render(){
  document.getElementById("bigstat").classList.toggle("settled",b<=0);
  document.getElementById("todayLine").textContent=(ts||tp)?`النهاردة: مبيعات ${money(ts)} · قبض ${money(tp)}`:"";
  const cb=document.getElementById("custCount");if(cb)cb.textContent=db.customers.length;
- renderCustomers();renderBackupWarn();renderDue();renderTomorrow();
+ renderCustomers();renderBackupWarn();renderDue();renderTomorrow();renderDuesEmpty();
 }
 /* ميعاد السداد */
 const ymd=d=>d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
@@ -449,22 +468,37 @@ function renderBackupWarn(){
  if(days>=7){el.classList.remove("hidden");el.textContent="⚠️ معدّى أكتر من أسبوع من غير نسخة احتياطية. دوس «نسخة احتياطية» تحت عشان الحسابات متضيعش.";}
  else el.classList.add("hidden");
 }
-function openCustomers(){show("custList");renderCustomers();}
+let curTab="home";
+function goTab(name){
+ for(const [k,id] of [["home","pageHome"],["cust","pageCust"],["dues","pageDues"]]){
+  const el=document.getElementById(id);if(el)el.classList.toggle("hidden",k!==name);
+ }
+ document.querySelectorAll(".tabbar button").forEach(b=>b.classList.toggle("on",b.getAttribute("data-tab")===name));
+ curTab=name;window.scrollTo(0,0);
+ if(name==="cust")renderCustomers();
+ if(name==="dues"){renderDue();renderTomorrow();renderDuesEmpty();}
+}
+function renderDuesEmpty(){
+ const e=document.getElementById("duesEmpty");if(!e)return;
+ const any=!document.getElementById("dueBox").classList.contains("hidden")||!document.getElementById("tomorrowBox").classList.contains("hidden");
+ e.classList.toggle("hidden",any);
+}
+function openCustomers(){goTab("cust");}
 function renderCustomers(){
  const box=document.getElementById("customers");if(!box)return;
  const q=document.getElementById("search").value.trim().toLowerCase();
- let list=db.customers.filter(c=>c.name.toLowerCase().includes(q)||(c.phone||"").includes(q));
+ let list=db.customers.filter(c=>c.name.toLowerCase().includes(q)||(c.phone||"").includes(q)||(c.address||"").toLowerCase().includes(q));
  list=[...list].sort((a,b)=>totals(b).balance-totals(a).balance);
  box.innerHTML=list.length?list.map(c=>{
   const t=totals(c);const ok=t.balance<=0.004;
-  return `<div class="customer" onclick="openCustomer('${c.id}')"><div><h3>${esc(c.name)}</h3>${c.phone?`<div class="phone">📞 ${esc(c.phone)}</div>`:""}</div><div class="cbal ${ok?"ok":""}">${ok?(t.sales>0?"خالص ✓":""):money(t.balance)}</div></div>`;
+  return `<div class="customer" onclick="openCustomer('${c.id}')"><div><h3>${esc(c.name)}</h3>${c.phone?`<div class="phone">📞 ${esc(c.phone)}</div>`:""}${c.address?`<div class="phone">📍 ${esc(c.address)}</div>`:""}</div><div class="cbal ${ok?"ok":""}">${ok?(t.sales>0?"خالص ✓":""):money(t.balance)}</div></div>`;
  }).join(""):'<div class="empty">لسه مفيش عملاء.<br>دوس «سجل عميل جديد» وارجع هنا 👆</div>';
 }
-function openNewCustomer(){document.getElementById("customerName").value="";document.getElementById("customerPhone").value="";show("newCust");setTimeout(()=>document.getElementById("customerName").focus(),100);}
+function openNewCustomer(){document.getElementById("customerName").value="";document.getElementById("customerPhone").value="";document.getElementById("customerAddress").value="";show("newCust");setTimeout(()=>document.getElementById("customerName").focus(),100);}
 function addCustomer(){
  const name=document.getElementById("customerName").value.trim();
  if(!name){alert("اكتب اسم العميل الأول");return;}
- const c={id:uid(),name,phone:document.getElementById("customerPhone").value.trim(),createdAt:new Date().toISOString(),transactions:[]};
+ const c={id:uid(),name,phone:document.getElementById("customerPhone").value.trim(),address:document.getElementById("customerAddress").value.trim(),createdAt:new Date().toISOString(),transactions:[]};
  db.customers.unshift(c);
  hide("newCust");save();openCustomer(c.id);
 }
@@ -472,7 +506,8 @@ function editCustomer(){
  const c=db.customers.find(x=>x.id===activeId);if(!c)return;
  const name=prompt("اسم العميل:",c.name);if(name===null)return;
  const phone=prompt("رقم التليفون:",c.phone||"");if(phone===null)return;
- if(name.trim())c.name=name.trim();c.phone=phone.trim();
+ const addr=prompt("العنوان (مش شرط):",c.address||"");if(addr===null)return;
+ if(name.trim())c.name=name.trim();c.phone=phone.trim();c.address=addr.trim();
  save();refreshDetail();
 }
 function deleteCustomer(){
@@ -495,12 +530,12 @@ function hideForms(){["saleForm","payForm","planForm"].forEach(i=>document.getEl
 function refreshDetail(){
  const c=db.customers.find(x=>x.id===activeId);if(!c)return;const t=totals(c);
  document.getElementById("detailName").textContent=c.name;
- document.getElementById("detailPhone").textContent=c.phone||"";
+ document.getElementById("detailPhone").textContent=[c.phone,c.address].filter(Boolean).join(" · ");
  document.getElementById("detailBalance").textContent=t.balance>0?money(t.balance):"خالص ✓";
  document.getElementById("balbox").classList.toggle("ok",t.balance<=0.004);
  renderPlan(c,t);
  document.getElementById("detailTotals").textContent=`إجمالي البيع: ${money(t.sales)} · إجمالي القبض: ${money(t.paid)}`;
- document.getElementById("printHead").innerHTML=`<div style="text-align:center"><b style="font-size:20px">غــزالــه</b><div>كشف حساب: ${esc(c.name)}${c.phone?" · "+esc(c.phone):""}</div><div style="color:#666;font-size:12px">${new Date().toLocaleString("ar-EG")}</div></div><hr>`;
+ document.getElementById("printHead").innerHTML=`<div style="text-align:center"><b style="font-size:20px">غــزالــه</b><div>كشف حساب: ${esc(c.name)}${c.phone?" · "+esc(c.phone):""}${c.address?" · "+esc(c.address):""}</div><div style="color:#666;font-size:12px">${new Date().toLocaleString("ar-EG")}</div></div><hr>`;
  document.getElementById("history").innerHTML=c.transactions.length?[...c.transactions].reverse().map(x=>{
   const date=new Date(x.date).toLocaleString("ar-EG",{day:"numeric",month:"short",hour:"numeric",minute:"2-digit"});
   const actions=`<div class="entry-actions no-print"><button onclick="editTransaction('${x.id}')">تعديل</button><button class="del" onclick="deleteTransaction('${x.id}')">حذف</button></div>`;
