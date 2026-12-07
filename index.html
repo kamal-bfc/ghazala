@@ -6,6 +6,7 @@
 <meta name="theme-color" content="#38251e">
 <title>غزاله - حسابات العملاء</title>
 <link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="hdr.css">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <style>
 :root{--brown:#38251e;--gold:#c59a59;--ink:#2d211c;--muted:#82766d;--line:#ece3d8;--green:#1e7a4c;--red:#b23c3c}
@@ -134,11 +135,7 @@ header{background:transparent;text-shadow:0 1px 6px #000000a6}
 </style>
 </head>
 <body>
-<header>
-  <div class="brand">غــزالــه</div>
-  <p>دفتر حسابات العملاء</p>
-  <button id="installBtn" onclick="installApp()">⬇ تثبيت على الشاشة</button>
-</header>
+<header id="hdr"></header>
 <main>
  <div id="pageHome">
   <div id="backupWarn" class="warn hidden"></div>
@@ -791,8 +788,7 @@ function installApp(){
  if(deferredPrompt){deferredPrompt.prompt();deferredPrompt.userChoice.finally(()=>{deferredPrompt=null;});return;}
  show("installHelp");
 }
-window.addEventListener("appinstalled",()=>{const b=document.getElementById("installBtn");b.textContent="✓ التطبيق مثبت";b.classList.add("installed");});
-if(isInstalled()){const b=document.getElementById("installBtn");b.textContent="✓ التطبيق مثبت";b.classList.add("installed");}
+window.addEventListener("appinstalled",()=>{});
 document.querySelectorAll(".overlay").forEach(o=>o.addEventListener("click",e=>{if(e.target===o)o.classList.remove("show");}));
 if("serviceWorker" in navigator && location.protocol.startsWith("http"))navigator.serviceWorker.register("./sw.js").catch(()=>{});
 render();
