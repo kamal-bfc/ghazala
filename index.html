@@ -765,9 +765,15 @@ function planNorm(p){
  }
  return Object.assign({},p,{items:items});
 }
+function planOk(p){
+ const s=(p.items||[]).reduce((a,i)=>a+(Number(i.amount)||0),0);
+ return Math.abs(s-(Number(p.total)||0))<=0.5;
+}
 function mergePlan(a,b){
  a=planNorm(a);b=planNorm(b);
  if(!a)return b;if(!b)return a;
+ const oa=planOk(a),ob=planOk(b);
+ if(oa!==ob)return oa?a:b;
  const ta=new Date(a.created||0).getTime()||0,tb=new Date(b.created||0).getTime()||0;
  if(ta===tb)return ((Number(b.total)||0)>(Number(a.total)||0))?b:a;
  return tb>ta?b:a;
