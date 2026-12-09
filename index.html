@@ -377,14 +377,22 @@ function renderPlan(c,t){
  const box=document.getElementById("planBox"),btn=document.getElementById("planBtn");
  const ps=planState(c);const today=ymd(new Date());
  btn.classList.toggle("hidden",!(t.balance>0.004&&(!ps||ps.done)));
- if(!ps){box.innerHTML="";return;}
- const n=ps.items.length;
- box.innerHTML=`<div class="planbox"><h3>📅 الأقساط (${n})${ps.done?" · خلصت ✓":""}</h3>`+ps.items.map((i,k)=>{
-  const paid=i.left<=0.004;const late=!paid&&i.due<today;
-  const cls=paid?"paid":(late?"late":"");
-  const st=paid?"✓ اتدفع":(i.left<i.amount-0.004?"فاضل "+money(i.left):(late?"متأخر":(i.due===today?"النهاردة":"جاي")));
-  return `<div class="inst ${cls}"><span>قسط ${k+1} · ${fmtDue(i.due)}</span><span>${money(i.amount)} · ${st}</span></div>`;
- }).join("")+`<div class="no-print"><button class="cancelplan" onclick="cancelPlan()">إلغاء التقسيط</button></div></div>`;
+ let html="";
+ if(ps){
+  const n=ps.items.length;
+  html+=`<div class="planbox"><h3>📅 الأقساط (${n})${ps.done?" · خلصت ✓":""}</h3>`+ps.items.map((i,k)=>{
+   const paid=i.left<=0.004;const late=!paid&&i.due<today;
+   const cls=paid?"paid":(late?"late":"");
+   const st=paid?"✓ اتدفع":(i.left<i.amount-0.004?"فاضل "+money(i.left):(late?"متأخر":(i.due===today?"النهاردة":"جاي")));
+   return `<div class="inst ${cls}"><span>قسط ${k+1} · ${fmtDue(i.due)}</span><span>${money(i.amount)} · ${st}</span></div>`;
+  }).join("")+`<div class="no-print"><button class="cancelplan" onclick="cancelPlan()">إلغاء التقسيط</button></div></div>`;
+  const exp=planExpected(c),act=planSum(c);
+  if(Math.abs(exp-act)>0.5)html+=`<div style="margin:10px 0;padding:10px 12px;border:1px solid #e0b15a;border-radius:12px;background:#fff8e6;font-size:14px;line-height:1.7">⚠️ مجموع الأقساط ${money(act)}، والمفروض ${money(exp)} عشان يطابق الباقي.<div class="no-print"><button style="margin-top:8px;padding:9px 14px;border:0;border-radius:10px;background:#8a5a2b;color:#fff;font-size:14px" onclick="fixPlan()">ظبط الأقساط على الباقي</button></div></div>`;
+ }
+ const dg=dupInvoices(c),dn=dg.reduce((s,a)=>s+a.length-1,0);
+ if(dn>0){const dsum=dg.reduce((s,a)=>s+a.slice(1).reduce((x,y)=>x+(Number(y.total)||0),0),0);
+  html+=`<div style="margin:10px 0;padding:10px 12px;border:1px solid #d98b8b;border-radius:12px;background:#fff2f2;font-size:14px;line-height:1.7">⚠️ فيه ${dn} فاتورة مكررة بنفس الصنف والمبلغ (${money(dsum)}).<div class="no-print"><button style="margin-top:8px;padding:9px 14px;border:0;border-radius:10px;background:#a83232;color:#fff;font-size:14px" onclick="dedupeInvoices()">راجعها وامسح الزيادة</button></div></div>`;}
+ box.innerHTML=html;
 }
 function showPlanForm(){
  const c=db.customers.find(x=>x.id===activeId);if(!c)return;const t=totals(c);
@@ -419,6 +427,25 @@ function cancelPlan(){
  const c=db.customers.find(x=>x.id===activeId);if(!c||!c.plan)return;
  if(!confirm("تلغي التقسيط؟ الحساب هيفضل زي ما هو، بس الأقساط هتتشال."))return;
  delete c.plan;save();refreshDetail();
+}
+function fixPlan(){
+ const c=db.customers.find(x=>x.id===activeId);if(!c||!c.plan)return;
+ const items=(c.plan.items||[]).slice();if(!items.length)return;
+ const target=planExpected(c);
+ if(target<=0.004){alert("مفيش باقي على العميل");return;}
+ if(!confirm(`هيتم توزيع ${money(target)} على نفس ${items.length} قسط؟`))return;
+ const am=splitAmounts(target,items.length);
+ c.plan=Object.assign({},c.plan,{created:new Date().toISOString(),total:target,items:items.map((it,k)=>({due:it.due,amount:am[k]}))});
+ save();refreshDetail();
+}
+function dedupeInvoices(){
+ const c=db.customers.find(x=>x.id===activeId);if(!c)return;
+ const groups=dupInvoices(c);if(!groups.length){alert("مفيش فواتير مكررة");return;}
+ const list=groups.map(a=>{const s=a.slice().sort((p,q)=>new Date(p.date)-new Date(q.date));return `${a.length} × ${money(a[0].total)} (${new Date(s[0].date).toLocaleDateString("ar-EG")} ← ${new Date(s[s.length-1].date).toLocaleDateString("ar-EG")})`;});
+ if(!confirm("فواتير بنفس الصنف والمبلغ:\n"+list.join("\n")+"\n\nأسيب أقدم واحدة وأمسح الباقي؟"))return;
+ let killed=0;
+ for(const a of groups){const s=a.slice().sort((p,q)=>new Date(p.date)-new Date(q.date));for(const t of s.slice(1)){markDel("tx",t.id);c.transactions=c.transactions.filter(x=>x.id!==t.id);killed++;}}
+ save();refreshDetail();alert(`اتمسحت ${killed} فاتورة مكررة`);
 }
 function dueList(){
  return db.customers.map(c=>({c,d:dueInfo(c)})).filter(x=>x.d).sort((a,b)=>a.d.first<b.d.first?-1:1);
@@ -523,7 +550,7 @@ function editCustomer(){
 }
 function deleteCustomer(){
  const c=db.customers.find(x=>x.id===activeId);if(!c)return;
- if(confirm(`تحذف ${c.name} وكل حسابه نهائي؟`)){db.customers=db.customers.filter(x=>x.id!==activeId);closeDetail();save();}
+ if(confirm(`تحذف ${c.name} وكل حسابه نهائي؟`)){markDel("cust",c.id);db.customers=db.customers.filter(x=>x.id!==activeId);closeDetail();save();}
 }
 function openCustomer(id){
  activeId=id;const c=db.customers.find(x=>x.id===id);if(!c)return;
@@ -589,7 +616,7 @@ function findTx(tid){const c=db.customers.find(x=>x.id===activeId);if(!c)return{
 function deleteTransaction(tid){
  const {c,t}=findTx(tid);if(!t)return;
  if(!confirm("تحذف الحركة دي؟"))return;
- c.transactions=c.transactions.filter(x=>x.id!==tid);save();refreshDetail();
+ markDel("tx",tid);c.transactions=c.transactions.filter(x=>x.id!==tid);save();refreshDetail();
 }
 function editTransaction(tid){
  const {c,t}=findTx(tid);if(!t)return;
@@ -664,16 +691,21 @@ async function sbPull(){
  localStorage.setItem("ghazala_sync",String(new Date(srv.updated_at).getTime()||Date.now()));
  return changed;
 }
-async function sbPush(){
+let pushing=false,pushAgain=false;
+async function sbPush(noPull,noRem){
+ if(pushing){pushAgain=true;return false;}
+ pushing=true;
  try{
   if(!(await sbEnsure())){sbStatus("مش متصل بالسيرفر · البيانات محفوظة على الموبايل","warn");return false;}
+  if(!noPull){try{const ch=await sbPull();if(ch)render();}catch(e){}}
   const now=new Date().toISOString();
   const r=await fetch(SB_URL+"/rest/v1/ghazala_ledger?on_conflict=id",{method:"POST",headers:{"apikey":SB_KEY,"Authorization":"Bearer "+sb.token,"Content-Type":"application/json","Prefer":"resolution=merge-duplicates,return=minimal"},body:JSON.stringify({id:sb.uid,payload:db,updated_at:now})});
   if(!r.ok){sbStatus("مش عارف يزامن · البيانات محفوظة على الموبايل","warn");return false;}
   localStorage.setItem("ghazala_sync",String(new Date(now).getTime()));
-  await sbReminders();
+  if(!noRem)await sbReminders();
   sbStatus("متزامن ✓ · "+new Date().toLocaleTimeString("ar-EG",{hour:"2-digit",minute:"2-digit"}),"ok");return true;
  }catch(e){sbStatus("مش متصل بالسيرفر · البيانات محفوظة على الموبايل","warn");return false;}
+ finally{pushing=false;if(pushAgain){pushAgain=false;setTimeout(()=>sbPush(noPull,noRem),400);}}
 }
 async function sbReminders(){
  try{
@@ -714,6 +746,13 @@ async function enablePush(){
   localStorage.setItem("ghazala_push","1");pushUi();alert("تمام ✓ التنبيه اتفعّل");
  }catch(e){alert("حصلت مشكلة في تفعيل التنبيه");}
 }
+function tomb(){if(!db.del||typeof db.del!=="object")db.del={tx:{},cust:{}};if(!db.del.tx)db.del.tx={};if(!db.del.cust)db.del.cust={};return db.del;}
+function markDel(kind,id){if(!id)return;tomb()[kind][String(id)]=new Date().toISOString();}
+function dupInvoices(c){const g=new Map();for(const t of (c.transactions||[])){if(t.type!=="invoice")continue;const k=JSON.stringify([t.total,(t.lines||[]).map(l=>[l.name,l.qty,l.price])]);if(!g.has(k))g.set(k,[]);g.get(k).push(t);}return [...g.values()].filter(a=>a.length>1);}
+function planSum(c){return Math.round((((c.plan&&c.plan.items)||[]).reduce((s,i)=>s+(Number(i.amount)||0),0))*100)/100;}
+function planExpected(c){const t=totals(c);const pb=Number(c.plan&&c.plan.paidBefore)||0;return Math.round((t.balance+Math.max(0,t.paid-pb))*100)/100;}
+function dupCount(c){return dupInvoices(c).reduce((s,a)=>s+a.length-1,0);}
+function txKey(x){return String(x.id||("k"+JSON.stringify([x.type,x.date,x.total||x.amount,x.note||"",(x.lines||[]).map(l=>[l.name,l.qty,l.price])])));}
 function dbSnapshot(why){
  try{localStorage.setItem("ghazala_db_pre_sync",JSON.stringify({at:new Date().toISOString(),why:why||"",db:db}));}catch(e){}
 }
@@ -737,17 +776,21 @@ function mergePlan(a,b){
 }
 function mergeLedger(local,srv){
  const map=new Map();
+ const del={tx:{},cust:{}};
+ for(const src of [local,srv]){const d=(src&&src.del)||{};for(const k of ["tx","cust"]){const m=d[k]||{};for(const id in m){const v=String(m[id]||"");if(!del[k][id]||v<del[k][id])del[k][id]=v;}}}
+ const keepTx=arr=>(Array.isArray(arr)?arr:[]).filter(x=>x&&typeof x==="object"&&!del.tx[String(x.id||"")]);
  const add=(c)=>{
   if(!c||typeof c!=="object")return;
   const id=String(c.id||"");if(!id)return;
-  if(!map.has(id)){map.set(id,{id:id,name:c.name||"",phone:c.phone||"",address:c.address||"",createdAt:c.createdAt||"",transactions:Array.isArray(c.transactions)?c.transactions.slice():[],plan:c.plan||null});return;}
+  if(del.cust[id])return;
+  if(!map.has(id)){map.set(id,{id:id,name:c.name||"",phone:c.phone||"",address:c.address||"",createdAt:c.createdAt||"",transactions:keepTx(c.transactions),plan:c.plan||null});return;}
   const t=map.get(id);
   for(const f of ["name","phone","address","createdAt"])if(!t[f]&&c[f])t[f]=c[f];
   t.plan=mergePlan(t.plan,c.plan);
   const tx=new Map();
-  for(const x of (t.transactions||[]))tx.set(String(x.id||JSON.stringify(x)),x);
-  for(const x of (c.transactions||[])){
-   const k=String(x.id||JSON.stringify(x));
+  for(const x of (t.transactions||[]))tx.set(txKey(x),x);
+  for(const x of keepTx(c.transactions)){
+   const k=txKey(x);
    if(!tx.has(k)){tx.set(k,x);continue;}
    const p=tx.get(k),q=x;
    const dp=new Date(p.date||0).getTime()||0,dq=new Date(q.date||0).getTime()||0;
@@ -757,17 +800,17 @@ function mergeLedger(local,srv){
  };
  for(const c of ((local&&local.customers)||[]))add(c);
  for(const c of ((srv&&srv.customers)||[]))add(c);
- const out={customers:[...map.values()],settings:{prices:{}}};
+ const out={customers:[...map.values()],settings:{prices:{}},del:del};
  const sp=Object.assign({},((srv&&srv.settings)||{}).prices||{},((local&&local.settings)||{}).prices||{});
  out.settings=Object.assign({},(srv&&srv.settings)||{},(local&&local.settings)||{},{prices:sp});
  const lb=[(srv&&srv.settings&&srv.settings.lastBackup)||"",(local&&local.settings&&local.settings.lastBackup)||""].sort();
  if(lb[1])out.settings.lastBackup=lb[1];
  return out;
 }
-async function sbStart(){
- if(!sbCode()){sbStatus("مش متصل بالسيرفر · اضغط هنا للربط","warn");return;}
- sbStatus("بيزامن...","");
- try{dbSnapshot("auto-before-sync");const changed=await sbPull();if(changed)render();await sbPush();}
+async function sbStart(auto){
+ if(!sbCode()){if(!auto)sbStatus("مش متصل بالسيرفر · اضغط هنا للربط","warn");return;}
+ if(!auto)sbStatus("بيزامن...","");
+ try{if(!auto)dbSnapshot("auto-before-sync");const changed=await sbPull();if(changed)render();await sbPush(true,!!auto);}
  catch(e){sbStatus("مش متصل بالسيرفر · البيانات محفوظة على الموبايل","warn");}
 }
 function openConnect(){document.getElementById("codeInput").value="";show("connect");setTimeout(()=>document.getElementById("codeInput").focus(),100);}
@@ -793,6 +836,11 @@ document.querySelectorAll(".overlay").forEach(o=>o.addEventListener("click",e=>{
 if("serviceWorker" in navigator && location.protocol.startsWith("http"))navigator.serviceWorker.register("./sw.js").catch(()=>{});
 render();
 sbStart();pushUi();
+let lastAuto=0;
+function autoSync(){try{if(document.hidden)return;if(Date.now()-lastAuto<40000)return;lastAuto=Date.now();sbStart(true);}catch(e){}}
+setInterval(autoSync,60000);
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)autoSync();});
+window.addEventListener("online",()=>autoSync());
 </script>
 </body>
 </html>
