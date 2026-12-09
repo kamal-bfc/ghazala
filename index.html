@@ -756,23 +756,21 @@ function txKey(x){return String(x.id||("k"+JSON.stringify([x.type,x.date,x.total
 function dbSnapshot(why){
  try{localStorage.setItem("ghazala_db_pre_sync",JSON.stringify({at:new Date().toISOString(),why:why||"",db:db}));}catch(e){}
 }
+function planNorm(p){
+ if(!p||!Array.isArray(p.items))return p||null;
+ const seen={},items=[];
+ for(const it of p.items.slice().sort((x,y)=>String(x&&x.due)<String(y&&y.due)?-1:1)){
+  if(!it||!it.due||seen[String(it.due)])continue;
+  seen[String(it.due)]=1;items.push({due:String(it.due),amount:Number(it.amount)||0});
+ }
+ return Object.assign({},p,{items:items});
+}
 function mergePlan(a,b){
- if(!a)return b||null;if(!b)return a;
- const ia=(a.items||[]).length,ib=(b.items||[]).length;
- const base=ib>ia?b:(ia>ib?a:((new Date(b.created||0)>new Date(a.created||0))?b:a));
- const other=base===a?b:a;
- const items=new Map();
- for(const it of (base.items||[]))if(it&&it.due)items.set(String(it.due),it);
- for(const it of (other.items||[])){if(!it||!it.due)continue;const k=String(it.due);
-  if(!items.has(k)){items.set(k,it);continue;}
-  const x=items.get(k),y=it;
-  items.set(k,(Number(y.amount)||0)>(Number(x.amount)||0)?y:x);}
- const out=Object.assign({},other,base);
- out.items=[...items.values()].sort((p,q)=>String(p.due)<String(q.due)?-1:1);
- out.total=Math.max(Number(a.total)||0,Number(b.total)||0);
- out.paidBefore=Math.max(Number(a.paidBefore)||0,Number(b.paidBefore)||0);
- out.created=base.created||other.created;
- return out;
+ a=planNorm(a);b=planNorm(b);
+ if(!a)return b;if(!b)return a;
+ const ta=new Date(a.created||0).getTime()||0,tb=new Date(b.created||0).getTime()||0;
+ if(ta===tb)return ((Number(b.total)||0)>(Number(a.total)||0))?b:a;
+ return tb>ta?b:a;
 }
 function mergeLedger(local,srv){
  const map=new Map();
