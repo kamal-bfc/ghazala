@@ -314,7 +314,7 @@ const hide=id=>document.getElementById(id).classList.remove("show");
 function save(){localStorage.setItem("ghazala_db",JSON.stringify(db));render();sbPush();}
 function totals(c){
  let sales=0,paid=0;
- for(const t of c.transactions){if(t.type==="invoice")sales+=t.total;else if(t.type==="payment")paid+=t.amount;}
+ for(const t of c.transactions){if(t.type==="invoice")sales+=Number(t.total)||0;else if(t.type==="payment")paid+=Number(t.amount)||0;}
  return {sales,paid,balance:sales-paid};
 }
 function render(){
@@ -336,7 +336,7 @@ function editDue(tid){
  const v=prompt("السداد بعد كام يوم من النهاردة؟ (اكتب رقم مثلاً 14، أو 0 لو عايز تلغي الميعاد)",t.due?"":"14");
  if(v===null)return;const n=Number(v);
  if(!(n>=0)||v.trim()===""){alert("اكتب رقم صح");return;}
- if(n===0)delete t.due;else{const d=new Date();d.setDate(d.getDate()+n);t.due=ymd(d);}
+ if(n===0)delete t.due;else{const d=new Date();d.setDate(d.getDate()+n);t.due=ymd(d);}t.mod=new Date().toISOString();
  save();refreshDetail();
 }
 /* التقسيط */
@@ -390,8 +390,8 @@ function renderPlan(c,t){
   if(Math.abs(exp-act)>0.5)html+=`<div style="margin:10px 0;padding:10px 12px;border:1px solid #e0b15a;border-radius:12px;background:#fff8e6;font-size:14px;line-height:1.7">⚠️ مجموع الأقساط ${money(act)}، والمفروض ${money(exp)} عشان يطابق الباقي.<div class="no-print"><button style="margin-top:8px;padding:9px 14px;border:0;border-radius:10px;background:#8a5a2b;color:#fff;font-size:14px" onclick="fixPlan()">ظبط الأقساط على الباقي</button></div></div>`;
  }
  const dg=dupInvoices(c),dn=dg.reduce((s,a)=>s+a.length-1,0);
- if(dn>0){const dsum=dg.reduce((s,a)=>s+a.slice(1).reduce((x,y)=>x+(Number(y.total)||0),0),0);
-  html+=`<div style="margin:10px 0;padding:10px 12px;border:1px solid #d98b8b;border-radius:12px;background:#fff2f2;font-size:14px;line-height:1.7">⚠️ فيه ${dn} فاتورة مكررة بنفس الصنف والمبلغ (${money(dsum)}).<div class="no-print"><button style="margin-top:8px;padding:9px 14px;border:0;border-radius:10px;background:#a83232;color:#fff;font-size:14px" onclick="dedupeInvoices()">راجعها وامسح الزيادة</button></div></div>`;}
+ if(dn>0){const dsum=dg.reduce((s,a)=>s+a.slice(1).reduce((x,y)=>x+(Number(y.total||y.amount)||0),0),0);
+  html+=`<div style="margin:10px 0;padding:10px 12px;border:1px solid #d98b8b;border-radius:12px;background:#fff2f2;font-size:14px;line-height:1.7">⚠️ فيه ${dn} حركة مكررة (بيع أو قبض) بنفس الصنف والمبلغ (${money(dsum)}).<div class="no-print"><button style="margin-top:8px;padding:9px 14px;border:0;border-radius:10px;background:#a83232;color:#fff;font-size:14px" onclick="dedupeInvoices()">راجعها وامسح الزيادة</button></div></div>`;}
  box.innerHTML=html;
 }
 function showPlanForm(){
@@ -440,12 +440,12 @@ function fixPlan(){
 }
 function dedupeInvoices(){
  const c=db.customers.find(x=>x.id===activeId);if(!c)return;
- const groups=dupInvoices(c);if(!groups.length){alert("مفيش فواتير مكررة");return;}
- const list=groups.map(a=>{const s=a.slice().sort((p,q)=>new Date(p.date)-new Date(q.date));return `${a.length} × ${money(a[0].total)} (${new Date(s[0].date).toLocaleDateString("ar-EG")} ← ${new Date(s[s.length-1].date).toLocaleDateString("ar-EG")})`;});
- if(!confirm("فواتير بنفس الصنف والمبلغ:\n"+list.join("\n")+"\n\nأسيب أقدم واحدة وأمسح الباقي؟"))return;
+ const groups=dupGroups(c);if(!groups.length){alert("مفيش حركات مكررة");return;}
+ const list=groups.map(a=>{const s=a.slice().sort((p,q)=>new Date(p.date)-new Date(q.date));const lbl=a[0].type==="invoice"?"بيع":"قبض";return `${a.length} × ${lbl} ${money(a[0].total||a[0].amount)} (${new Date(s[0].date).toLocaleDateString("ar-EG")} ← ${new Date(s[s.length-1].date).toLocaleDateString("ar-EG")})`;});
+ if(!confirm("حركات متكررة:\n"+list.join("\n")+"\n\nأسيب أقدم واحدة وأمسح الباقي؟"))return;
  let killed=0;
  for(const a of groups){const s=a.slice().sort((p,q)=>new Date(p.date)-new Date(q.date));for(const t of s.slice(1)){markDel("tx",t.id);c.transactions=c.transactions.filter(x=>x.id!==t.id);killed++;}}
- save();refreshDetail();alert(`اتمسحت ${killed} فاتورة مكررة`);
+ save();refreshDetail();alert(`اتمسحت ${killed} حركة مكررة`);
 }
 function dueList(){
  return db.customers.map(c=>({c,d:dueInfo(c)})).filter(x=>x.d).sort((a,b)=>a.d.first<b.d.first?-1:1);
@@ -545,7 +545,7 @@ function editCustomer(){
  const name=prompt("اسم العميل:",c.name);if(name===null)return;
  const phone=prompt("رقم التليفون:",c.phone||"");if(phone===null)return;
  const addr=prompt("العنوان (مش شرط):",c.address||"");if(addr===null)return;
- if(name.trim())c.name=name.trim();c.phone=phone.trim();c.address=addr.trim();
+ if(name.trim())c.name=name.trim();c.phone=phone.trim();c.address=addr.trim();c.mod=new Date().toISOString();
  save();refreshDetail();
 }
 function deleteCustomer(){
@@ -615,12 +615,14 @@ function addPayment(){
 function findTx(tid){const c=db.customers.find(x=>x.id===activeId);if(!c)return{};return {c,t:c.transactions.find(x=>x.id===tid)};}
 function deleteTransaction(tid){
  const {c,t}=findTx(tid);if(!t)return;
+ if(t.type==="invoice"){const tt=totals(c),after=tt.balance-(Number(t.total)||0);
+  if(after<0&&!confirm(`لو حذفت الفاتورة دي، المقبوض (${money(tt.paid)}) هيبقى أكبر من البيع. متأكد؟`))return;}
  if(!confirm("تحذف الحركة دي؟"))return;
  markDel("tx",tid);c.transactions=c.transactions.filter(x=>x.id!==tid);save();refreshDetail();
 }
 function editTransaction(tid){
  const {c,t}=findTx(tid);if(!t)return;
- if(t.type==="payment"){const a=prompt("مبلغ القبض:",t.amount);if(a===null)return;const n=Number(a);if(n>0)t.amount=n;else{alert("مبلغ مش صح");return;}}
+ if(t.type==="payment"){const a=prompt("مبلغ القبض:",t.amount);if(a===null)return;const n=Number(a);if(n>0){t.amount=n;t.mod=new Date().toISOString();}else{alert("مبلغ مش صح");return;}}
  else{alert("الفاتورة مينفعش تتعدل، احذفها وسجلها من جديد");return;}
  save();refreshDetail();
 }
@@ -748,10 +750,16 @@ async function enablePush(){
 }
 function tomb(){if(!db.del||typeof db.del!=="object")db.del={tx:{},cust:{}};if(!db.del.tx)db.del.tx={};if(!db.del.cust)db.del.cust={};return db.del;}
 function markDel(kind,id){if(!id)return;tomb()[kind][String(id)]=new Date().toISOString();}
-function dupInvoices(c){const g=new Map();for(const t of (c.transactions||[])){if(t.type!=="invoice")continue;const k=JSON.stringify([t.total,(t.lines||[]).map(l=>[l.name,l.qty,l.price])]);if(!g.has(k))g.set(k,[]);g.get(k).push(t);}return [...g.values()].filter(a=>a.length>1);}
+function dupGroups(c){const g=new Map();for(const t of (c.transactions||[])){let k;
+  if(t.type==="invoice")k="i|"+JSON.stringify([Number(t.total)||0,(t.lines||[]).map(l=>[l.name,l.qty,l.price])]);
+  else if(t.type==="payment")k="p|"+(Number(t.amount)||0)+"|"+String(t.date||"").slice(0,10);
+  else continue;
+  if(!g.has(k))g.set(k,[]);g.get(k).push(t);}
+ return [...g.values()].filter(a=>a.length>1);}
+function dupInvoices(c){return dupGroups(c).filter(a=>a[0].type==="invoice");}
 function planSum(c){return Math.round((((c.plan&&c.plan.items)||[]).reduce((s,i)=>s+(Number(i.amount)||0),0))*100)/100;}
 function planExpected(c){const t=totals(c);const pb=Number(c.plan&&c.plan.paidBefore)||0;return Math.round((t.balance+Math.max(0,t.paid-pb))*100)/100;}
-function dupCount(c){return dupInvoices(c).reduce((s,a)=>s+a.length-1,0);}
+function dupCount(c){return dupGroups(c).reduce((s,a)=>s+a.length-1,0);}
 function txKey(x){return String(x.id||("k"+JSON.stringify([x.type,x.date,x.total||x.amount,x.note||"",(x.lines||[]).map(l=>[l.name,l.qty,l.price])])));}
 function dbSnapshot(why){
  try{localStorage.setItem("ghazala_db_pre_sync",JSON.stringify({at:new Date().toISOString(),why:why||"",db:db}));}catch(e){}
@@ -789,7 +797,9 @@ function mergeLedger(local,srv){
   if(del.cust[id])return;
   if(!map.has(id)){map.set(id,{id:id,name:c.name||"",phone:c.phone||"",address:c.address||"",createdAt:c.createdAt||"",transactions:keepTx(c.transactions),plan:c.plan||null});return;}
   const t=map.get(id);
-  for(const f of ["name","phone","address","createdAt"])if(!t[f]&&c[f])t[f]=c[f];
+  const mt=new Date(t.mod||0).getTime()||0,mc=new Date(c.mod||0).getTime()||0;
+  if(mc>mt){for(const f of ["name","phone","address"])if(c[f]!==undefined)t[f]=c[f];t.mod=c.mod;}
+  else for(const f of ["name","phone","address","createdAt"])if(!t[f]&&c[f])t[f]=c[f];
   t.plan=mergePlan(t.plan,c.plan);
   const tx=new Map();
   for(const x of (t.transactions||[]))tx.set(txKey(x),x);
@@ -797,7 +807,7 @@ function mergeLedger(local,srv){
    const k=txKey(x);
    if(!tx.has(k)){tx.set(k,x);continue;}
    const p=tx.get(k),q=x;
-   const dp=new Date(p.date||0).getTime()||0,dq=new Date(q.date||0).getTime()||0;
+   const dp=new Date(p.mod||p.date||0).getTime()||0,dq=new Date(q.mod||q.date||0).getTime()||0;
    tx.set(k,dq>dp?q:p);
   }
   t.transactions=[...tx.values()].sort((p,q)=>String(p.date||"")<String(q.date||"")?-1:1);
