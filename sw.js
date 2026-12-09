@@ -1,4 +1,26 @@
-const CACHE='ghazala-v22';const FILES=['./','./index.html','./manifest.webmanifest','./icon.svg','./2-bg-coffee.jpg','./hdr.css'];self.addEventListener('install',e=>{self.skipWaiting();e.waitUntil(caches.open(CACHE).then(c=>c.addAll(FILES)))});self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==CACHE).map(k=>caches.delete(k))))));self.addEventListener('fetch',e=>e.respondWith(caches.match(e.request).then(r=>r||fetch(e.request))));
-
-self.addEventListener('push',e=>{let d={};try{d=e.data.json()}catch(_){}e.waitUntil(self.registration.showNotification(d.title||'غزاله',{body:d.body||'',tag:d.tag,icon:'icon.svg',badge:'icon.svg',lang:'ar',dir:'rtl',data:{url:d.url||'./'}}))});
+const CACHE='ghazala-v23';const FILES=['./','./index.html','./manifest.webmanifest','./icon.svg','./2-bg-coffee.jpg','./hdr.css'];
+self.addEventListener('install',e=>{self.skipWaiting();e.waitUntil(caches.open(CACHE).then(c=>c.addAll(FILES)))});
+self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
+self.addEventListener('fetch',e=>{
+ if(e.request.mode==='navigate'){e.respondWith(fetch(e.request).then(r=>{const cp=r.clone();caches.open(CACHE).then(c=>c.put('./index.html',cp)).catch(()=>{});return r;}).catch(()=>caches.match('./index.html')));return;}
+ e.respondWith(caches.match(e.request).then(r=>r||fetch(e.request)));
+});
+const SB_URL='https://wnimwhpmdhkoolfottvh.supabase.co';
+const SB_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InduaW13aHBtZGhrb29sZm90dHZoIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY1NjMzMjEsImV4cCI6MjExMjEzOTMyMX0.4936t2WUiSFFO2TAxjHrlHHz6hywKR3vFar1olqnuGc';
+async function ack(endpoint,own){
+ try{await fetch(SB_URL+'/rest/v1/ghazala_push_ack?on_conflict=endpoint',{method:'POST',headers:{'apikey':SB_KEY,'Authorization':'Bearer '+SB_KEY,'Content-Type':'application/json','Prefer':'resolution=merge-duplicates,return=minimal'},body:JSON.stringify({endpoint:String(endpoint),owner:own||null,at:new Date().toISOString(),ua:String(navigator.userAgent||'').slice(0,200)})});}catch(_){}
+}
+self.addEventListener('push',e=>{
+ let d={};try{d=e.data.json()}catch(_){}
+ const title=d.title||'غزاله',body=d.body||'';
+ e.waitUntil((async()=>{
+  const reg=self.registration;
+  try{
+   await reg.showNotification(title,{body:body,tag:d.tag||undefined,icon:'./icon.svg',badge:'./icon.svg',lang:'ar',dir:'rtl',renotify:d.tag?true:false,data:{url:d.url||'./'}});
+  }catch(err){
+   try{await reg.showNotification(title,{body:body,tag:d.tag||undefined,data:{url:d.url||'./'}});}catch(_){}
+  }
+  try{const s=await reg.pushManager.getSubscription();if(s)await ack(s.endpoint,d.own);}catch(_){}
+ })());
+});
 self.addEventListener('notificationclick',e=>{e.notification.close();e.waitUntil(clients.matchAll({type:'window'}).then(l=>{for(const c of l){if('focus' in c)return c.focus()}return clients.openWindow('./')}))});
