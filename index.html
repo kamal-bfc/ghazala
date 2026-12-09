@@ -749,7 +749,7 @@ async function pushState(){
  const perm=("Notification" in window)?Notification.permission:"default";
  const permTxt=perm==="granted"?"الإذن: مسموح ✓":perm==="denied"?"الإذن: مقفول من إعدادات الموبايل":"الإذن: لسه محتاج موافقة";
  let ep=null;
- try{const reg=await navigator.serviceWorker.ready;const s=await reg.pushManager.getSubscription();ep=s?s.endpoint:null;}catch(e){}
+ try{const reg=await Promise.race([navigator.serviceWorker.ready,new Promise(function(r){setTimeout(function(){r(null);},3000);})]);if(reg){const s=await reg.pushManager.getSubscription();ep=s?s.endpoint:null;}}catch(e){}
  let sentAt=null,ackAt=null;
  try{
   if(await sbEnsure()){
