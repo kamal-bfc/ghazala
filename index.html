@@ -790,7 +790,7 @@ async function enablePush(force){
 async function testPush(){
  if(!(await sbEnsure())){alert("اربط السيرفر الأول (دوس على سطر الربط)");return;}
  try{
-  const r=await fetch(SB_URL+"/functions/v1/daily-push",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+sb.token},body:"{}"});
+  const r=await fetch(SB_URL+"/functions/v1/daily-push",{method:"POST",headers:{"Content-Type":"application/json","apikey":SB_KEY,"Authorization":"Bearer "+sb.token},body:"{}"});
   const j=await r.json().catch(function(){return {};});
   if(j&&j.test){alert("اتبعت تجربة لـ "+(j.sent||0)+" موبايل · فشل "+(j.failed||0));}
   else{alert("السيرفر رد: "+JSON.stringify(j));}
