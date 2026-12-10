@@ -170,7 +170,7 @@ header{background:transparent;text-shadow:0 1px 6px #000000a6}
     <button onclick="document.getElementById('restoreFile').click()">⬆ استرجاع نسخة</button>
     <input id="restoreFile" type="file" accept="application/json" class="hidden" onchange="restoreBackup(event)">
     <div style="color:var(--muted);font-size:12px;margin-top:8px">الحسابات متسجلة على هذا الجهاز. نزّل نسخة احتياطية كل فترة.</div>
-    <div style="color:var(--muted);font-size:11px;margin-top:4px">الإصدار 24</div>
+    <div style="color:var(--muted);font-size:11px;margin-top:4px">الإصدار <span id="verLabel">24</span></div>
   </div>
  </div>
 
@@ -314,6 +314,7 @@ const PRODUCT_TYPES=[
  {id:"bagkg",name:"كيس كيلو"},
  {id:"talqima",name:"كيس تلقيمة"}
 ];
+const APPVER="24";let pinged=false;
 let db=JSON.parse(localStorage.getItem("ghazala_db")||'{"customers":[]}');
 if(!db.settings)db.settings={prices:{}};
 if(!Array.isArray(db.customers))db.customers=[];
@@ -719,6 +720,15 @@ async function sbEnsure(){
  const code=sbCode();if(!code)return false;
  await sbAuth(code);return true;
 }
+async function pingApp(){
+ if(pinged)return;pinged=true;
+ try{
+  if(!(await sbEnsure()))return;
+  let swv="";
+  try{const ks=await caches.keys();swv=(ks.filter(k=>/^ghazala-v/.test(k)).sort().pop()||"");}catch(e){}
+  await fetch(SB_URL+"/rest/v1/ghazala_app_ping",{method:"POST",headers:{"apikey":SB_KEY,"Authorization":"Bearer "+sb.token,"Content-Type":"application/json","Prefer":"return=minimal"},body:JSON.stringify({owner:sb.uid,ver:APPVER,swver:swv,ua:String(navigator.userAgent||"").slice(0,200)})});
+ }catch(e){}
+}
 async function sbPull(){
  if(!(await sbEnsure()))return false;
  const r=await fetch(SB_URL+"/rest/v1/ghazala_ledger?select=payload,updated_at&id=eq."+sb.uid,{headers:{"apikey":SB_KEY,"Authorization":"Bearer "+sb.token}});
@@ -907,7 +917,7 @@ function mergeLedger(local,srv){
 async function sbStart(auto){
  if(!sbCode()){if(!auto)sbStatus("مش متصل بالسيرفر · اضغط هنا للربط","warn");return;}
  if(!auto)sbStatus("بيزامن...","");
- try{if(!auto)dbSnapshot("auto-before-sync");const changed=await sbPull();if(changed)render();await sbPush(true,!!auto);}
+ try{if(!auto)dbSnapshot("auto-before-sync");const changed=await sbPull();if(changed)render();pingApp();await sbPush(true,!!auto);}
  catch(e){sbStatus("مش متصل بالسيرفر · البيانات محفوظة على الموبايل","warn");}
 }
 function openConnect(){document.getElementById("codeInput").value="";show("connect");setTimeout(()=>document.getElementById("codeInput").focus(),100);}
@@ -932,6 +942,7 @@ window.addEventListener("appinstalled",()=>{});
 document.querySelectorAll(".overlay").forEach(o=>o.addEventListener("click",e=>{if(e.target===o)o.classList.remove("show");}));
 if("serviceWorker" in navigator && location.protocol.startsWith("http"))navigator.serviceWorker.register("./sw.js").then(function(reg){if(reg&&reg.update)reg.update().catch(function(){});}).catch(function(){});
 if("serviceWorker" in navigator){var _swReloaded=false;navigator.serviceWorker.addEventListener("controllerchange",function(){if(_swReloaded)return;_swReloaded=true;location.reload();});}
+const _vl=document.getElementById("verLabel");if(_vl)_vl.textContent=APPVER;
 render();
 sbStart();pushUi();pushState();
 let lastAuto=0;
