@@ -38,6 +38,9 @@ label{display:block;font-size:14px;color:#66594f;margin:10px 0 5px;font-weight:7
 .customer .phone{color:var(--muted);font-size:13px;margin-top:3px}
 .cbal{font-weight:800;font-size:18px;color:var(--red);white-space:nowrap;text-align:left}
 .cbal.ok{color:var(--green);font-size:15px}
+.cbal.over{color:#b3261e;font-size:14px}
+.balbox.over{border-color:#d98b8b;background:#fff2f2}
+.duprow{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:8px 0;border-bottom:1px solid #f0dcdc}
 .empty{text-align:center;color:var(--muted);padding:26px 10px}
 .footerbox{margin-top:18px;text-align:center}
 .footerbox button{background:#efe6da;color:var(--brown);font-size:14px;padding:10px 14px;font-weight:700}
@@ -154,6 +157,7 @@ header{background:transparent;text-shadow:0 1px 6px #000000a6}
     <strong id="debts">0 ج.م</strong>
   </div>
   <div class="today" id="todayLine"></div>
+  <div class="today" id="overLine" style="color:#b3261e;font-weight:700"></div>
 
   <button class="bigadd" onclick="openNewCustomer()">＋ سجل عميل جديد</button>
 
@@ -166,7 +170,7 @@ header{background:transparent;text-shadow:0 1px 6px #000000a6}
     <button onclick="document.getElementById('restoreFile').click()">⬆ استرجاع نسخة</button>
     <input id="restoreFile" type="file" accept="application/json" class="hidden" onchange="restoreBackup(event)">
     <div style="color:var(--muted);font-size:12px;margin-top:8px">الحسابات متسجلة على هذا الجهاز. نزّل نسخة احتياطية كل فترة.</div>
-    <div style="color:var(--muted);font-size:11px;margin-top:4px">الإصدار 23</div>
+    <div style="color:var(--muted);font-size:11px;margin-top:4px">الإصدار 24</div>
   </div>
  </div>
 
@@ -220,6 +224,8 @@ header{background:transparent;text-shadow:0 1px 6px #000000a6}
     <strong id="detailBalance">0 ج.م</strong>
     <small id="detailTotals" style="display:block;margin-top:6px"></small>
   </div>
+
+  <div id="dupPanel" class="no-print" style="display:none"></div>
 
   <div class="twobtn no-print">
     <button class="btnsale" onclick="showForm('sale')">🧾 سجل بيع</button>
@@ -327,10 +333,12 @@ function totals(c){
 }
 function render(){
  let b=0,ts=0,tp=0;
- for(const c of db.customers){const t=totals(c);b+=t.balance;
+ let owed=0,over=0;
+ for(const c of db.customers){const t=totals(c);b+=t.balance;if(t.balance>0.004)owed+=t.balance;else if(t.balance<-0.004)over-=t.balance;
   for(const x of c.transactions){if(isToday(x.date)){if(x.type==="invoice")ts+=x.total;else if(x.type==="payment")tp+=x.amount;}}}
- document.getElementById("debts").textContent=b>0?money(b):"مفيش حاجة ✓";
- document.getElementById("bigstat").classList.toggle("settled",b<=0);
+ document.getElementById("debts").textContent=owed>0.004?money(owed):"مفيش حاجة ✓";
+ document.getElementById("bigstat").classList.toggle("settled",owed<=0.004);
+ const ovl=document.getElementById("overLine");if(ovl)ovl.textContent=over>0.004?`دفع زيادة عند عميل: ${money(over)}`:"";
  document.getElementById("todayLine").textContent=(ts||tp)?`النهاردة: مبيعات ${money(ts)} · قبض ${money(tp)}`:"";
  const cb=document.getElementById("custCount");if(cb)cb.textContent=db.customers.length;
  renderCustomers();renderBackupWarn();renderDue();renderTomorrow();renderDuesEmpty();
@@ -399,7 +407,7 @@ function renderPlan(c,t){
  }
  const dg=dupInvoices(c),dn=dg.reduce((s,a)=>s+a.length-1,0);
  if(dn>0){const dsum=dg.reduce((s,a)=>s+a.slice(1).reduce((x,y)=>x+(Number(y.total||y.amount)||0),0),0);
-  html+=`<div style="margin:10px 0;padding:10px 12px;border:1px solid #d98b8b;border-radius:12px;background:#fff2f2;font-size:14px;line-height:1.7">⚠️ فيه ${dn} حركة مكررة (بيع أو قبض) بنفس الصنف والمبلغ (${money(dsum)}).<div class="no-print"><button style="margin-top:8px;padding:9px 14px;border:0;border-radius:10px;background:#a83232;color:#fff;font-size:14px" onclick="dedupeInvoices()">راجعها وامسح الزيادة</button></div></div>`;}
+  html+=`<div style="margin:10px 0;padding:10px 12px;border:1px solid #d98b8b;border-radius:12px;background:#fff2f2;font-size:14px;line-height:1.7">⚠️ فيه ${dn} حركة مكررة (بيع أو قبض) بنفس الصنف والمبلغ (${money(dsum)}).<div class="no-print"><button style="margin-top:8px;padding:9px 14px;border:0;border-radius:10px;background:#a83232;color:#fff;font-size:14px" onclick="dedupeInvoices()">راجعها واحدة واحدة</button></div></div>`;}
  box.innerHTML=html;
 }
 function showPlanForm(){
@@ -448,12 +456,36 @@ function fixPlan(){
 }
 function dedupeInvoices(){
  const c=db.customers.find(x=>x.id===activeId);if(!c)return;
- const groups=dupGroups(c);if(!groups.length){alert("مفيش حركات مكررة");return;}
- const list=groups.map(a=>{const s=a.slice().sort((p,q)=>new Date(p.date)-new Date(q.date));const lbl=a[0].type==="invoice"?"بيع":"قبض";return `${a.length} × ${lbl} ${money(a[0].total||a[0].amount)} (${new Date(s[0].date).toLocaleDateString("ar-EG")} ← ${new Date(s[s.length-1].date).toLocaleDateString("ar-EG")})`;});
- if(!confirm("حركات متكررة:\n"+list.join("\n")+"\n\nأسيب أقدم واحدة وأمسح الباقي؟"))return;
- let killed=0;
- for(const a of groups){const s=a.slice().sort((p,q)=>new Date(p.date)-new Date(q.date));for(const t of s.slice(1)){markDel("tx",t.id);c.transactions=c.transactions.filter(x=>x.id!==t.id);killed++;}}
- save();refreshDetail();alert(`اتمسحت ${killed} حركة مكررة`);
+ const groups=dupGroups(c);
+ const panel=document.getElementById("dupPanel");if(!panel)return;
+ if(!groups.length){panel.style.display="none";panel.innerHTML="";alert("مفيش حركات متشابهة");return;}
+ const ts=v=>{if(!v)return "مش مسجل";const d=new Date(v);return isNaN(d.getTime())?String(v):d.toLocaleString("ar-EG",{day:"numeric",month:"short",hour:"numeric",minute:"2-digit"});};
+ let h=`<div style="border:1px solid #d98b8b;border-radius:12px;background:#fff8f8;padding:12px;font-size:14px;line-height:1.7">
+ <b>حركات متشابهة</b>
+ <div style="color:#7a4a4a;font-size:13px;margin:6px 0 4px">مفيش حاجة هتتمسح لوحدها. بص على كل حركة وامسح اللي انت متأكد إنها زيادة. لو الاتنين صح، سيبهم.</div>`;
+ groups.forEach((g,gi)=>{
+  h+=`<div style="border-top:1px dashed #d98b8b;margin-top:10px;padding-top:8px"><div style="font-weight:700;margin-bottom:4px">مجموعة ${gi+1}</div>`;
+  g.forEach(t=>{
+   const lbl=t.type==="invoice"?"بيع":"قبض";
+   const det=t.type==="invoice"?((t.lines||[]).map(l=>esc(l.name)+" "+l.qty+"×"+l.price).join(" + ")||"—"):(t.note?esc(t.note):"بدون ملاحظة");
+   h+=`<div class="duprow"><div style="flex:1"><b>${lbl} ${money(t.total||t.amount)}</b><div style="font-size:13px;color:#555">${det}</div><div style="font-size:12px;color:#777">التاريخ: ${ts(t.date)}<br>اتسجلت: ${ts(t.createdAt||t.mod)}</div></div><button class="del" onclick="deleteDup('${t.id}')">امسح دي</button></div>`;
+  });
+  h+=`</div>`;
+ });
+ h+=`<div style="margin-top:12px;text-align:center"><button onclick="document.getElementById('dupPanel').style.display='none'">قفل</button></div></div>`;
+ panel.innerHTML=h;panel.style.display="block";
+ try{panel.scrollIntoView({behavior:"smooth",block:"center"});}catch(e){}
+}
+function deleteDup(tid){
+ const c=db.customers.find(x=>x.id===activeId);if(!c)return;
+ const t=c.transactions.find(x=>x.id===tid);if(!t)return;
+ const lbl=t.type==="invoice"?"بيع":"قبض",amt=money(t.total||t.amount);
+ if(!confirm(`هتمسح ${lbl} ${amt} بس. باقي الحركات هتفضل زي ما هي.\n\nمتأكد؟`))return;
+ markDel("tx",tid);
+ c.transactions=c.transactions.filter(x=>x.id!==tid);
+ save();refreshDetail();
+ const p=document.getElementById("dupPanel");if(p){p.style.display="none";p.innerHTML="";}
+ alert(`اتمسحت ${lbl} ${amt}`);
 }
 function dueList(){
  return db.customers.map(c=>({c,d:dueInfo(c)})).filter(x=>x.d).sort((a,b)=>a.d.first<b.d.first?-1:1);
@@ -537,7 +569,7 @@ function renderCustomers(){
  list=[...list].sort((a,b)=>totals(b).balance-totals(a).balance);
  box.innerHTML=list.length?list.map(c=>{
   const t=totals(c);const ok=t.balance<=0.004;
-  return `<div class="customer" onclick="openCustomer('${c.id}')"><div><h3>${esc(c.name)}</h3>${c.phone?`<div class="phone">📞 ${esc(c.phone)}</div>`:""}${c.address?`<div class="phone">📍 ${esc(c.address)}</div>`:""}</div><div class="cbal ${ok?"ok":""}">${ok?(t.sales>0?"خالص ✓":""):money(t.balance)}</div></div>`;
+  return `<div class="customer" onclick="openCustomer('${c.id}')"><div><h3>${esc(c.name)}</h3>${c.phone?`<div class="phone">📞 ${esc(c.phone)}</div>`:""}${c.address?`<div class="phone">📍 ${esc(c.address)}</div>`:""}</div><div class="cbal ${t.balance<-0.004?"over":(ok?"ok":"")}">${t.balance<-0.004?"دفع زيادة "+money(-t.balance):(ok?(t.sales>0?"خالص ✓":""):money(t.balance))}</div></div>`;
  }).join(""):'<div class="empty">لسه مفيش عملاء.<br>دوس «سجل عميل جديد» وارجع هنا 👆</div>';
 }
 function openNewCustomer(){document.getElementById("customerName").value="";document.getElementById("customerPhone").value="";document.getElementById("customerAddress").value="";show("newCust");setTimeout(()=>document.getElementById("customerName").focus(),100);}
@@ -577,8 +609,9 @@ function refreshDetail(){
  const c=db.customers.find(x=>x.id===activeId);if(!c)return;const t=totals(c);
  document.getElementById("detailName").textContent=c.name;
  document.getElementById("detailPhone").textContent=[c.phone,c.address].filter(Boolean).join(" · ");
- document.getElementById("detailBalance").textContent=t.balance>0?money(t.balance):"خالص ✓";
+ document.getElementById("detailBalance").textContent=t.balance>0?money(t.balance):(t.balance<-0.004?"دفع زيادة "+money(-t.balance):"خالص ✓");
  document.getElementById("balbox").classList.toggle("ok",t.balance<=0.004);
+ document.getElementById("balbox").classList.toggle("over",t.balance<-0.004);
  renderPlan(c,t);
  document.getElementById("detailTotals").textContent=`إجمالي البيع: ${money(t.sales)} · إجمالي القبض: ${money(t.paid)}`;
  document.getElementById("printHead").innerHTML=`<div style="text-align:center"><b style="font-size:20px">غــزالــه</b><div>كشف حساب: ${esc(c.name)}${c.phone?" · "+esc(c.phone):""}${c.address?" · "+esc(c.address):""}</div><div style="color:#666;font-size:12px">${new Date().toLocaleString("ar-EG")}</div></div><hr>`;
@@ -608,23 +641,24 @@ function addInvoice(){
  const total=lines.reduce((s,x)=>s+x.qty*x.price,0);
  lines.forEach(l=>{if(l.key&&l.key!=="custom")db.settings.prices[l.key]=l.price;});
  const due=document.getElementById("dueDate").value;
- const inv={id:uid(),type:"invoice",date:new Date().toISOString(),lines,total};if(due)inv.due=due;c.transactions.push(inv);
+ const inv={id:uid(),type:"invoice",date:new Date().toISOString(),createdAt:new Date().toISOString(),lines,total};if(due)inv.due=due;c.transactions.push(inv);
  const paidNow=Number(document.getElementById("paidNow").value)||0;
- if(paidNow>0)c.transactions.push({id:uid(),type:"payment",date:new Date().toISOString(),amount:paidNow,note:"دفعة مع الفاتورة"});
+ if(paidNow>0)c.transactions.push({id:uid(),type:"payment",date:new Date().toISOString(),createdAt:new Date().toISOString(),amount:paidNow,note:"دفعة مع الفاتورة"});
  save();buildProductInputs();calcInvoice();refreshDetail();hideForms();
 }
 function addPayment(){
  const c=db.customers.find(x=>x.id===activeId);if(!c)return;const amount=Number(document.getElementById("paymentAmount").value);
  if(!amount||amount<=0){alert("اكتب المبلغ صح");return;}
- if(amount>totals(c).balance){if(!confirm("المبلغ أكبر من اللي عليه. تسجله؟"))return;}
- c.transactions.push({id:uid(),type:"payment",date:new Date().toISOString(),amount,note:""});
+ const balNow=totals(c).balance;
+ if(amount>balNow+0.004){alert(`المبلغ أكبر من الباقي عليه.\nالباقي عليه: ${money(balNow)}\nأقصى مبلغ تقدر تسجله: ${money(balNow)}\n\nلو العميل دفع زيادة، سجل ${money(balNow)} بس.`);return;}
+ c.transactions.push({id:uid(),type:"payment",date:new Date().toISOString(),createdAt:new Date().toISOString(),amount,note:""});
  save();document.getElementById("paymentAmount").value="";refreshDetail();hideForms();
 }
 function findTx(tid){const c=db.customers.find(x=>x.id===activeId);if(!c)return{};return {c,t:c.transactions.find(x=>x.id===tid)};}
 function deleteTransaction(tid){
  const {c,t}=findTx(tid);if(!t)return;
  if(t.type==="invoice"){const tt=totals(c),after=tt.balance-(Number(t.total)||0);
-  if(after<0&&!confirm(`لو حذفت الفاتورة دي، المقبوض (${money(tt.paid)}) هيبقى أكبر من البيع. متأكد؟`))return;}
+  if(after<-0.004&&!confirm(`تحذير: لو حذفت الفاتورة دي هيفضل مقبوض ${money(tt.paid)} من غير بيع يقابله، والعميل هيبان «دفع زيادة ${money(-after)}».\n\nهيفضل كده لحد ما تسجل بيع أو تمسح القبض الزيادة.\n\nمتأكد؟`))return;}
  if(!confirm("تحذف الحركة دي؟"))return;
  markDel("tx",tid);c.transactions=c.transactions.filter(x=>x.id!==tid);save();refreshDetail();
 }
