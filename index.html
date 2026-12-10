@@ -315,6 +315,7 @@ const PRODUCT_TYPES=[
  {id:"talqima",name:"كيس تلقيمة"}
 ];
 const APPVER="24";let pinged=false;
+let DEVID=(function(){try{let d=localStorage.getItem("ghazala_dev");if(!d){d="dev-"+Math.random().toString(36).slice(2,10);localStorage.setItem("ghazala_dev",d);}return d;}catch(e){return "dev-unknown";}})();
 let db=JSON.parse(localStorage.getItem("ghazala_db")||'{"customers":[]}');
 if(!db.settings)db.settings={prices:{}};
 if(!Array.isArray(db.customers))db.customers=[];
@@ -726,7 +727,7 @@ async function pingApp(){
   if(!(await sbEnsure()))return;
   let swv="";
   try{const ks=await caches.keys();swv=(ks.filter(k=>/^ghazala-v/.test(k)).sort().pop()||"");}catch(e){}
-  await fetch(SB_URL+"/rest/v1/ghazala_app_ping",{method:"POST",headers:{"apikey":SB_KEY,"Authorization":"Bearer "+sb.token,"Content-Type":"application/json","Prefer":"return=minimal"},body:JSON.stringify({owner:sb.uid,ver:APPVER,swver:swv,ua:String(navigator.userAgent||"").slice(0,200)})});
+  await fetch(SB_URL+"/rest/v1/ghazala_app_ping",{method:"POST",headers:{"apikey":SB_KEY,"Authorization":"Bearer "+sb.token,"Content-Type":"application/json","Prefer":"return=minimal"},body:JSON.stringify({owner:sb.uid,ver:APPVER,swver:swv,dev:DEVID,ua:String(navigator.userAgent||"").slice(0,200)})});
  }catch(e){}
 }
 async function sbPull(){
