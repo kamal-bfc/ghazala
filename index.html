@@ -314,7 +314,7 @@ const PRODUCT_TYPES=[
  {id:"bagkg",name:"كيس كيلو"},
  {id:"talqima",name:"كيس تلقيمة"}
 ];
-const APPVER="24";let pinged=false;
+const APPVER="25";let pinged=false;
 let DEVID=(function(){try{let d=localStorage.getItem("ghazala_dev");if(!d){d="dev-"+Math.random().toString(36).slice(2,10);localStorage.setItem("ghazala_dev",d);}return d;}catch(e){return "dev-unknown";}})();
 let db=JSON.parse(localStorage.getItem("ghazala_db")||'{"customers":[]}');
 if(!db.settings)db.settings={prices:{}};
@@ -652,6 +652,7 @@ function addPayment(){
  const c=db.customers.find(x=>x.id===activeId);if(!c)return;const amount=Number(document.getElementById("paymentAmount").value);
  if(!amount||amount<=0){alert("اكتب المبلغ صح");return;}
  const balNow=totals(c).balance;
+ if(balNow<=0.004){alert(`مفيش باقي على ${c.name}.\n${balNow<-0.004?"هو دافع زيادة "+money(-balNow)+" أصلاً.":"حسابه خالص ✓"}\n\nمينفعش تسجل قبض جديد.`);return;}
  if(amount>balNow+0.004){alert(`المبلغ أكبر من الباقي عليه.\nالباقي عليه: ${money(balNow)}\nأقصى مبلغ تقدر تسجله: ${money(balNow)}\n\nلو العميل دفع زيادة، سجل ${money(balNow)} بس.`);return;}
  c.transactions.push({id:uid(),type:"payment",date:new Date().toISOString(),createdAt:new Date().toISOString(),amount,note:""});
  save();document.getElementById("paymentAmount").value="";refreshDetail();hideForms();
