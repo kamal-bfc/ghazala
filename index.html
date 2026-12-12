@@ -265,6 +265,7 @@ header{background:transparent;text-shadow:0 1px 6px #000000a6}
     <div class="chips"><button type="button" onclick="setDue(7)">بعد أسبوع</button><button type="button" onclick="setDue(14)">بعد أسبوعين</button><button type="button" onclick="setDue(30)">بعد شهر</button><button type="button" onclick="setDue(0)">من غير ميعاد</button></div>
     <div id="priceNote" style="display:none;margin:10px 0;padding:10px 12px;border:1px solid #e0b15a;border-radius:12px;background:#fff8e6;font-size:14px;line-height:1.8"></div>
     <div class="totalrow"><span>الإجمالي</span><b id="invoiceTotal">0 ج.م</b></div>
+    <div id="saleWarn" style="display:none;margin:10px 0;padding:10px 12px;border:1px solid #d98b8b;border-radius:12px;background:#fff8f8;font-size:14px;line-height:1.8"></div>
     <button class="savebtn" onclick="addInvoice()">احفظ البيع</button>
   </div>
 
@@ -315,7 +316,7 @@ const PRODUCT_TYPES=[
  {id:"bagkg",name:"كيس كيلو"},
  {id:"talqima",name:"كيس تلقيمة"}
 ];
-const APPVER="27";let pinged=false;
+const APPVER="28";let pinged=false;
 let DEVID=(function(){try{let d=localStorage.getItem("ghazala_dev");if(!d){d="dev-"+Math.random().toString(36).slice(2,10);localStorage.setItem("ghazala_dev",d);}return d;}catch(e){return "dev-unknown";}})();
 let db=JSON.parse(localStorage.getItem("ghazala_db")||'{"customers":[]}');
 if(!db.settings)db.settings={prices:{}};
@@ -638,7 +639,7 @@ function invoiceLines(){
  if(cQty>0)lines.push({name:cName||"صنف آخر",key:"custom",qty:cQty,price:Number(document.getElementById("p_custom").value)||0});
  return lines;
 }
-function calcInvoice(){const total=invoiceLines().reduce((s,x)=>s+x.qty*x.price,0);document.getElementById("invoiceTotal").textContent=money(total);priceNote();}
+function calcInvoice(){const total=invoiceLines().reduce((s,x)=>s+x.qty*x.price,0);document.getElementById("invoiceTotal").textContent=money(total);priceNote();hideSaleWarn();}
 function priceNote(){
  const el=document.getElementById("priceNote");if(!el)return;
  if(!srvPrices){el.style.display="none";el.textContent="";return;}
@@ -655,12 +656,51 @@ function priceNote(){
  el.innerHTML="⚠️ في فرق في السعر<br>"+rows.join("<br>")+"<br>راجع السعر قبل ما تحفظ.";
  el.style.display="block";
 }
+function saleSig(lines,total){return JSON.stringify([Math.round(total*100)/100,lines.map(l=>[String(l.name),Number(l.qty),Number(l.price)]).sort((a,b)=>a[0]<b[0]?-1:a[0]>b[0]?1:0)]);}
+function recentSameSale(c,lines,total){
+ const sig=saleSig(lines,total),now=Date.now();
+ for(const t of (c.transactions||[])){
+  if(t.type!=="invoice")continue;
+  const at=new Date(t.createdAt||t.date||0).getTime();
+  if(!at||now-at>5*60*1000)continue;
+  const ls=(t.lines||[]).map(l=>({name:l.name,qty:Number(l.qty),price:Number(l.price)}));
+  if(saleSig(ls,Number(t.total)||0)===sig)return t;
+ }
+ return null;
+}
+function showSaleWarn(t,total){
+ const el=document.getElementById("saleWarn");if(!el)return;
+ const at=new Date(t.createdAt||t.date);
+ const mins=Math.max(1,Math.round((Date.now()-at.getTime())/60000));
+ el.innerHTML="<b>⚠️ فيه بيع زي ده اتسجل قبل كده</b><div style=\"margin:6px 0 10px;font-size:13px\">نفس العميل ونفس الأصناف، بمبلغ "+money(total)+"، اتسجل "+fmtTime(at)+" (من "+Number(mins).toLocaleString("ar-EG")+(mins===1?" دقيقة":" دقايق")+").<br>متأكد إنك عايز تسجله تاني؟</div><div style=\"display:flex;gap:8px;flex-wrap:wrap\"><button type=\"button\" onclick=\"dismissSaleWarn()\" style=\"flex:1;padding:12px 14px;border:0;border-radius:10px;background:#2e7d52;color:#fff;font-size:15px\">لأ، مش هسجله</button><button type=\"button\" onclick=\"forceSaveInvoice()\" style=\"flex:1;padding:12px 14px;border:1px solid #a83232;border-radius:10px;background:#fff;color:#a83232;font-size:15px\">سجله برضه</button></div>";
+ el.style.display="block";
+ try{el.scrollIntoView({block:"center"});}catch(e){}
+ const b=el.querySelector("button");if(b)try{b.focus();}catch(e){}
+}
+function hideSaleWarn(){const el=document.getElementById("saleWarn");if(el&&el.style.display!=="none"){el.style.display="none";el.innerHTML="";}}
+function dismissSaleWarn(){
+ const el=document.getElementById("saleWarn");if(!el)return;
+ el.innerHTML="<b style=\"color:#2e7d52\">تمام، ما اتسجلش ✓</b><div style=\"margin-top:4px;font-size:13px\">عدّل اللي تحبه، أو اقفل الفورم لو خلصت.</div>";
+}
+function forceSaveInvoice(){
+ const c=db.customers.find(x=>x.id===activeId);if(!c)return;
+ const lines=invoiceLines();
+ if(!lines.length||lines.some(x=>x.price<=0)){alert("راجع الأصناف والسعر");return;}
+ hideSaleWarn();
+ doSaveInvoice(c,lines,lines.reduce((s,x)=>s+x.qty*x.price,0));
+}
 function addInvoice(){
  const c=db.customers.find(x=>x.id===activeId);if(!c)return;const lines=invoiceLines();
  if(!lines.length){alert("اكتب كمية صنف واحد على الأقل");return;}
  if(lines.some(x=>x.price<=0)){alert("اكتب سعر كل صنف اخترت له كمية");return;}
  const total=lines.reduce((s,x)=>s+x.qty*x.price,0);
+ const dup=recentSameSale(c,lines,total);
+ if(dup){showSaleWarn(dup,total);return;}
+ doSaveInvoice(c,lines,total);
+}
+function doSaveInvoice(c,lines,total){
  lines.forEach(l=>{if(l.key&&l.key!=="custom")db.settings.prices[l.key]=l.price;});
+
  const due=document.getElementById("dueDate").value;
  const inv={id:uid(),type:"invoice",date:new Date().toISOString(),createdAt:new Date().toISOString(),lines,total};if(due)inv.due=due;c.transactions.push(inv);
  const paidNow=Number(document.getElementById("paidNow").value)||0;
