@@ -263,6 +263,7 @@ header{background:transparent;text-shadow:0 1px 6px #000000a6}
     <label>ميعاد السداد (مش شرط)</label>
     <input id="dueDate" type="date">
     <div class="chips"><button type="button" onclick="setDue(7)">بعد أسبوع</button><button type="button" onclick="setDue(14)">بعد أسبوعين</button><button type="button" onclick="setDue(30)">بعد شهر</button><button type="button" onclick="setDue(0)">من غير ميعاد</button></div>
+    <div id="priceNote" style="display:none;margin:10px 0;padding:10px 12px;border:1px solid #e0b15a;border-radius:12px;background:#fff8e6;font-size:14px;line-height:1.8"></div>
     <div class="totalrow"><span>الإجمالي</span><b id="invoiceTotal">0 ج.م</b></div>
     <button class="savebtn" onclick="addInvoice()">احفظ البيع</button>
   </div>
@@ -314,13 +315,14 @@ const PRODUCT_TYPES=[
  {id:"bagkg",name:"كيس كيلو"},
  {id:"talqima",name:"كيس تلقيمة"}
 ];
-const APPVER="26";let pinged=false;
+const APPVER="27";let pinged=false;
 let DEVID=(function(){try{let d=localStorage.getItem("ghazala_dev");if(!d){d="dev-"+Math.random().toString(36).slice(2,10);localStorage.setItem("ghazala_dev",d);}return d;}catch(e){return "dev-unknown";}})();
 let db=JSON.parse(localStorage.getItem("ghazala_db")||'{"customers":[]}');
 if(!db.settings)db.settings={prices:{}};
 if(!Array.isArray(db.customers))db.customers=[];
 db.customers.forEach(c=>{if(!Array.isArray(c.transactions))c.transactions=[];c.transactions.forEach(t=>{if(!t.id)t.id=Date.now().toString(36)+Math.random().toString(36).slice(2,8);});});
 let activeId=null;
+let srvPrices=null;
 const money=n=>(Number(n)||0).toLocaleString("ar-EG",{maximumFractionDigits:2})+" ج";
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,9);
@@ -627,6 +629,7 @@ function refreshDetail(){
 function buildProductInputs(){
  document.getElementById("productInputs").innerHTML=PRODUCT_TYPES.map(p=>`<div class="prod"><b>${p.name}</b><div><span class="plabel">الكمية</span><input type="number" min="0" step="any" value="0" id="q_${p.id}" oninput="calcInvoice()"></div><div><span class="plabel">سعر الواحدة</span><input type="number" min="0" step="0.01" value="${db.settings.prices[p.id]||0}" id="p_${p.id}" oninput="calcInvoice()"></div></div>`).join("");
  document.getElementById("q_custom_name").value="";document.getElementById("q_custom").value=0;document.getElementById("p_custom").value=0;document.getElementById("paidNow").value="";document.getElementById("dueDate").value="";
+ calcInvoice();
 }
 function invoiceLines(){
  const lines=PRODUCT_TYPES.map(p=>({name:p.name,key:p.id,qty:Number(document.getElementById("q_"+p.id).value)||0,price:Number(document.getElementById("p_"+p.id).value)||0})).filter(x=>x.qty>0);
@@ -635,7 +638,23 @@ function invoiceLines(){
  if(cQty>0)lines.push({name:cName||"صنف آخر",key:"custom",qty:cQty,price:Number(document.getElementById("p_custom").value)||0});
  return lines;
 }
-function calcInvoice(){const total=invoiceLines().reduce((s,x)=>s+x.qty*x.price,0);document.getElementById("invoiceTotal").textContent=money(total);}
+function calcInvoice(){const total=invoiceLines().reduce((s,x)=>s+x.qty*x.price,0);document.getElementById("invoiceTotal").textContent=money(total);priceNote();}
+function priceNote(){
+ const el=document.getElementById("priceNote");if(!el)return;
+ if(!srvPrices){el.style.display="none";el.textContent="";return;}
+ const rows=[];
+ for(const l of invoiceLines()){
+  if(!l.key||l.key==="custom")continue;
+  const srv=srvPrices[l.key];
+  if(srv===undefined||srv===null||srv==="")continue;
+  const sp=Number(srv),bp=Number(l.price)||0;
+  if(!isFinite(sp)||Math.abs(sp-bp)<0.005)continue;
+  rows.push("«"+l.name+"»: آخر سعر على السيرفر "+money(sp)+"، واللي في الخانة "+money(bp));
+ }
+ if(!rows.length){el.style.display="none";el.textContent="";return;}
+ el.innerHTML="⚠️ في فرق في السعر<br>"+rows.join("<br>")+"<br>راجع السعر قبل ما تحفظ.";
+ el.style.display="block";
+}
 function addInvoice(){
  const c=db.customers.find(x=>x.id===activeId);if(!c)return;const lines=invoiceLines();
  if(!lines.length){alert("اكتب كمية صنف واحد على الأقل");return;}
@@ -739,6 +758,7 @@ async function sbPull(){
  if(!rows.length)return false;
  const srv=rows[0];
  if(!srv.payload||!Array.isArray(srv.payload.customers))return false;
+ srvPrices=Object.assign({},((srv.payload.settings||{}).prices)||{});
  const before=JSON.stringify(db);
  db=mergeLedger(db,srv.payload);
  if(!db.settings)db.settings={prices:{}};
