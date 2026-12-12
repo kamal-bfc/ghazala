@@ -314,7 +314,7 @@ const PRODUCT_TYPES=[
  {id:"bagkg",name:"كيس كيلو"},
  {id:"talqima",name:"كيس تلقيمة"}
 ];
-const APPVER="25";let pinged=false;
+const APPVER="26";let pinged=false;
 let DEVID=(function(){try{let d=localStorage.getItem("ghazala_dev");if(!d){d="dev-"+Math.random().toString(36).slice(2,10);localStorage.setItem("ghazala_dev",d);}return d;}catch(e){return "dev-unknown";}})();
 let db=JSON.parse(localStorage.getItem("ghazala_db")||'{"customers":[]}');
 if(!db.settings)db.settings={prices:{}};
@@ -800,8 +800,9 @@ async function pushState(){
  try{
   if(await sbEnsure()){
    const H={apikey:SB_KEY,Authorization:"Bearer "+sb.token};
-   const r1=await fetch(SB_URL+"/rest/v1/ghazala_push?select=endpoint,last_sent&owner=eq."+sb.uid,{headers:H});
-   if(r1.ok){const rows=await r1.json();for(const x of rows){if(x.last_sent&&(!sentAt||x.last_sent>sentAt))sentAt=x.last_sent;}}
+   const r1=await fetch(SB_URL+"/rest/v1/ghazala_push?select=endpoint,last_sent,dev&owner=eq."+sb.uid,{headers:H});
+   if(r1.ok){const rows=await r1.json();for(const x of rows){if(x.last_sent&&(!sentAt||x.last_sent>sentAt))sentAt=x.last_sent;}
+    try{if(ep){const mine=rows.filter(function(x){return x.endpoint===ep;})[0];if(mine&&mine.dev!==DEVID){fetch(SB_URL+"/rest/v1/ghazala_push?on_conflict=endpoint",{method:"POST",headers:{apikey:SB_KEY,Authorization:"Bearer "+sb.token,"Content-Type":"application/json","Prefer":"resolution=merge-duplicates,return=minimal"},body:JSON.stringify({endpoint:ep,owner:sb.uid,dev:DEVID,updated_at:new Date().toISOString()})}).catch(function(){});}}}catch(e){}}
    const r2=await fetch(SB_URL+"/rest/v1/ghazala_push_ack?select=endpoint,at&owner=eq."+sb.uid,{headers:H});
    if(r2.ok){const rows=await r2.json();for(const x of rows){if(ep&&x.endpoint===ep&&(!ackAt||x.at>ackAt))ackAt=x.at;}}
   }
@@ -826,7 +827,7 @@ async function enablePush(force){
   if(sub&&force){try{await sub.unsubscribe();}catch(e){}sub=null;}
   if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64u(VAPID_PUB)});
   const j=sub.toJSON();
-  const r=await fetch(SB_URL+"/rest/v1/ghazala_push?on_conflict=endpoint",{method:"POST",headers:{"apikey":SB_KEY,"Authorization":"Bearer "+sb.token,"Content-Type":"application/json","Prefer":"resolution=merge-duplicates,return=minimal"},body:JSON.stringify({endpoint:j.endpoint,owner:sb.uid,sub:j,updated_at:new Date().toISOString()})});
+  const r=await fetch(SB_URL+"/rest/v1/ghazala_push?on_conflict=endpoint",{method:"POST",headers:{"apikey":SB_KEY,"Authorization":"Bearer "+sb.token,"Content-Type":"application/json","Prefer":"resolution=merge-duplicates,return=minimal"},body:JSON.stringify({endpoint:j.endpoint,owner:sb.uid,dev:DEVID,sub:j,updated_at:new Date().toISOString()})});
   if(!r.ok){alert("مش قادر يسجل الموبايل على السيرفر");return;}
   localStorage.setItem("ghazala_push","1");localStorage.setItem("ghazala_ep",j.endpoint);
   pushUi();pushState();
