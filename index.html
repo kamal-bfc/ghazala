@@ -257,7 +257,7 @@ header{background:transparent;text-shadow:0 1px 6px #000000a6}
     <label>على كام قسط؟</label>
     <input id="planN" type="number" min="1" max="60" step="1" value="8" inputmode="numeric" oninput="previewPlan()">
     <label>كل قد ايه؟</label>
-    <select id="planEvery" onchange="previewPlan(true)"><option value="2">كل يومين (٣ مرات في الأسبوع)</option><option value="3" selected>كل ٣ أيام (مرتين في الأسبوع)</option><option value="7">كل أسبوع</option><option value="14">كل أسبوعين</option><option value="month">كل شهر</option></select>
+    <select id="planEvery" onchange="previewPlan(true)"><option value="2">كل يومين (٣ مرات في الأسبوع)</option><option value="3" selected>كل ٣ أيام (مرتين في الأسبوع)</option><option value="w2">يومين في الأسبوع (اختارهم انت)</option><option value="7">كل أسبوع</option><option value="14">كل أسبوعين</option><option value="month">كل شهر</option></select><div id="planDays" style="display:none;margin-top:8px"><label>اليوم الأول</label><select id="planDay1" onchange="previewPlan(true)"><option value="0">الأحد</option><option value="1">الاتنين</option><option value="2" selected>التلات</option><option value="3">الأربع</option><option value="4">الخميس</option><option value="5">الجمعة</option><option value="6" selected>السبت</option></select><label>اليوم التاني</label><select id="planDay2" onchange="previewPlan(true)"><option value="0">الأحد</option><option value="1">الاتنين</option><option value="2" selected>التلات</option><option value="3">الأربع</option><option value="4">الخميس</option><option value="5">الجمعة</option><option value="6" selected>السبت</option></select></div>
     <div style="color:var(--muted);font-size:12px;margin-top:6px">٨ أقساط كل ٣ أيام = شهر تقريبًا</div>
     <label>أول قسط امتى؟</label>
     <input id="planStart" type="date" onchange="previewPlan()">
@@ -331,7 +331,7 @@ const PRODUCT_TYPES=[
  {id:"bagkg",name:"كيس كيلو"},
  {id:"talqima",name:"كيس تلقيمة"}
 ];
-const APPVER="29";let pinged=false;
+const APPVER="30";let pinged=false;
 let DEVID=(function(){try{let d=localStorage.getItem("ghazala_dev");if(!d){d="dev-"+Math.random().toString(36).slice(2,10);localStorage.setItem("ghazala_dev",d);}return d;}catch(e){return "dev-unknown";}})();
 let db=JSON.parse(localStorage.getItem("ghazala_db")||'{"customers":[]}');
 if(!db.settings)db.settings={prices:{}};
@@ -378,7 +378,7 @@ function editDue(tid){
 /* التقسيط */
 function addDays(ymdStr,n){const [y,m,d]=ymdStr.split("-").map(Number);return ymd(new Date(y,m-1,d+n));}
 function addMonths(ymdStr,n){const [y,m,d]=ymdStr.split("-").map(Number);const t=new Date(y,m-1+n,1);const last=new Date(t.getFullYear(),t.getMonth()+1,0).getDate();return ymd(new Date(t.getFullYear(),t.getMonth(),Math.min(d,last)));}
-function planDates(start,every,n){const out=[];for(let i=0;i<n;i++)out.push(every==="month"?addMonths(start,i):addDays(start,i*Number(every)));return out;}
+const DAYNAMES=['الأحد','الاتنين','التلات','الأربع','الخميس','الجمعة','السبت'];function planDayPick(){const a=document.getElementById('planDay1'),b=document.getElementById('planDay2');const d1=a?Number(a.value):6,d2=b?Number(b.value):2;return (d1===d2)?[d1,(d1+3)%7]:[d1,d2];}function nextChosenDay(from,ds){const set=new Set(ds);let t=new Date(from+'T00:00:00');let g=0;while(!set.has(t.getDay())&&g++<14)t.setDate(t.getDate()+1);return ymd(t);}function weekDates(start,ds,n){const set=new Set(ds),out=[];let t=new Date(start+'T00:00:00');if(isNaN(t.getTime()))return out;let g=0;while(out.length<n&&g++<3000){if(set.has(t.getDay()))out.push(ymd(t));t.setDate(t.getDate()+1);}return out;}function planDates(start,every,n){if(every==="w2")return weekDates(start,planDayPick(),n);const out=[];for(let i=0;i<n;i++)out.push(every==="month"?addMonths(start,i):addDays(start,i*Number(every)));return out;}
 function splitAmounts(total,n){
  const whole=Math.abs(total-Math.round(total))<0.004;
  const base=whole?Math.floor(Math.round(total)/n):Math.floor(total/n*100)/100;
@@ -416,7 +416,7 @@ function renderPlan(c,t){
  let html="";
  if(ps){
   const n=ps.items.length;
-  html+=`<div class="planbox"><h3>📅 الأقساط (${n})${ps.done?" · خلصت ✓":""}</h3>`+ps.items.map((i,k)=>{
+  html+=`<div class="planbox"><h3>📅 الأقساط (${n})${ps.done?" · خلصت ✓":""}</h3>`+(c.plan&&c.plan.days&&c.plan.days.length===2?`<div style="color:var(--muted);font-size:12px;margin:-4px 0 8px">بياخد يوم ${DAYNAMES[c.plan.days[0]]} و${DAYNAMES[c.plan.days[1]]}</div>`:"")+ps.items.map((i,k)=>{
    const paid=i.left<=0.004;const late=!paid&&i.due<today;
    const cls=paid?"paid":(late?"late":"");
    const st=paid?"✓ اتدفع":(i.left<i.amount-0.004?"فاضل "+money(i.left):(late?"متأخر":(i.due===today?"النهاردة":"جاي")));
@@ -441,7 +441,7 @@ function previewPlan(resetStart){
  const c=db.customers.find(x=>x.id===activeId);if(!c)return;const total=totals(c).balance;
  const every=document.getElementById("planEvery").value;
  const startEl=document.getElementById("planStart");
- if(resetStart||!startEl.value){const today=ymd(new Date());startEl.value=every==="month"?addMonths(today,1):addDays(today,Number(every));}
+ const dayBox=document.getElementById("planDays");if(dayBox)dayBox.style.display=(every==="w2")?"block":"none";if(resetStart||!startEl.value){const today=ymd(new Date());startEl.value=every==="month"?addMonths(today,1):(every==="w2"?nextChosenDay(today,planDayPick()):addDays(today,Number(every)));}
  const n=Math.floor(Number(document.getElementById("planN").value));
  const pv=document.getElementById("planPreview");
  if(!(n>=1&&n<=60)){pv.textContent="اكتب عدد أقساط من 1 لـ 60";return;}
@@ -456,7 +456,7 @@ function savePlan(){
  if(!start){alert("اختار تاريخ أول قسط");return;}
  if(t.balance<=0.004){alert("مفيش باقي على العميل");return;}
  const am=splitAmounts(t.balance,n),ds=planDates(start,every,n);
- c.plan={created:new Date().toISOString(),paidBefore:t.paid,total:t.balance,every,items:am.map((a,k)=>({due:ds[k],amount:a}))};
+ c.plan={created:new Date().toISOString(),paidBefore:t.paid,total:t.balance,every,items:am.map((a,k)=>({due:ds[k],amount:a}))};if(every==="w2")c.plan.days=planDayPick();
  save();refreshDetail();hideForms();
 }
 function cancelPlan(){
