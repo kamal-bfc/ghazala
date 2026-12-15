@@ -155,7 +155,7 @@ header{background:transparent;text-shadow:0 1px 6px #000000a6}
 @media (prefers-reduced-motion: reduce){#splash{animation:spOut .35s ease .45s both}.spMark,.spLogo{animation:none}.spBand,.spBloom{display:none}}
 
 /* مساعد غزالة */
-#gzFab{position:fixed;left:14px;bottom:calc(76px + env(safe-area-inset-bottom));z-index:9000;width:54px;height:54px;border-radius:50%;border:1.5px solid var(--gold);background:var(--brown);color:#e8c98d;font-size:23px;line-height:1;display:flex;align-items:center;justify-content:center;box-shadow:0 6px 16px rgba(56,37,30,.28);cursor:pointer;padding:0}
+#gzFab{position:fixed;left:12px;bottom:calc(96px + env(safe-area-inset-bottom));z-index:9000;width:52px;height:52px;border-radius:50%;border:1.5px solid var(--gold);background:var(--brown);color:#e8c98d;display:flex;align-items:center;justify-content:center;box-shadow:0 6px 16px rgba(56,37,30,.3);cursor:pointer;padding:0}
 #gzFab:active{transform:scale(.96)}
 #gzPanel{position:fixed;left:8px;right:8px;bottom:calc(74px + env(safe-area-inset-bottom));max-height:min(66vh,540px);z-index:9001;background:#fff;border:1.5px solid var(--gold);border-radius:16px;box-shadow:0 14px 34px rgba(56,37,30,.22);display:none;flex-direction:column;overflow:hidden;direction:rtl;font-family:inherit}
 #gzPanel.open{display:flex}
@@ -349,7 +349,7 @@ const PRODUCT_TYPES=[
  {id:"bagkg",name:"كيس كيلو"},
  {id:"talqima",name:"كيس تلقيمة"}
 ];
-const APPVER="36";let pinged=false;
+const APPVER="37";let pinged=false;
 let DEVID=(function(){try{let d=localStorage.getItem("ghazala_dev");if(!d){d="dev-"+Math.random().toString(36).slice(2,10);localStorage.setItem("ghazala_dev",d);}return d;}catch(e){return "dev-unknown";}})();
 let db=JSON.parse(localStorage.getItem("ghazala_db")||'{"customers":[]}');
 if(!db.settings)db.settings={prices:{}};
@@ -1055,7 +1055,7 @@ window.addEventListener("online",()=>autoSync());
 })();
 </script>
 
-<button id="gzFab" onclick="gzOpen()" aria-label="مساعد">💬</button>
+<button id="gzFab" onclick="gzOpen()" aria-label="مساعد"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.4 8.4 0 0 1-9 8.4 9.6 9.6 0 0 1-2.8-.4L4 21l1.5-4.2A8.4 8.4 0 0 1 3 11.5 8.4 8.4 0 0 1 12 3a8.4 8.4 0 0 1 9 8.5z"/><circle cx="8.5" cy="11.5" r=".9" fill="currentColor" stroke="none"/><circle cx="12" cy="11.5" r=".9" fill="currentColor" stroke="none"/><circle cx="15.5" cy="11.5" r=".9" fill="currentColor" stroke="none"/></svg></button>
 <div id="gzPanel" role="dialog" aria-label="مساعد غزالة">
   <div id="gzHead"><span>مساعد غزالة</span><button onclick="gzClose()" aria-label="اقفل">✕</button></div>
   <div id="gzMsgs"></div>
