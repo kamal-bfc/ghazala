@@ -8,6 +8,8 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="stylesheet" href="hdr.css">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon-180.png">
 <style>
 :root{--brown:#38251e;--gold:#c59a59;--ink:#2d211c;--muted:#82766d;--line:#ece3d8;--green:#1e7a4c;--red:#b23c3c}
 *{box-sizing:border-box}
@@ -137,9 +139,22 @@ header{background:transparent;text-shadow:0 1px 6px #000000a6}
 .pushstate{margin:0 auto 10px;max-width:420px;text-align:center;font-size:12px;line-height:1.7;color:#e9ded2;background:rgba(255,255,255,.06);border-radius:10px;padding:8px 10px;white-space:pre-line}
 .pushstate button{font:inherit;font-size:12px;margin:4px 4px 0;padding:6px 10px;border-radius:9px;border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.10);color:#f3e7d8}
 @media print{body::before,body::after{display:none!important}body{background:#fff}}
+
+/* شاشة البداية */
+#splash{position:fixed;inset:0;z-index:99999;background:#f9faf5;display:flex;align-items:center;justify-content:center;pointer-events:none;animation:spOut .5s ease 1.05s both}
+.spMark{position:relative;width:min(58vw,290px);aspect-ratio:367/494}
+.spLogo{width:100%;height:100%;display:block}
+.spMask{position:absolute;inset:0;overflow:hidden;-webkit-mask-image:url(splash-mask.png);mask-image:url(splash-mask.png);-webkit-mask-size:100% 100%;mask-size:100% 100%;-webkit-mask-repeat:no-repeat;mask-repeat:no-repeat}
+.spBand{position:absolute;top:-30%;bottom:-30%;left:0;width:46%;background:linear-gradient(100deg,rgba(255,255,255,0) 0%,rgba(255,255,255,.5) 34%,rgba(255,255,255,1) 50%,rgba(255,255,255,.5) 66%,rgba(255,255,255,0) 100%);transform:translate3d(-140%,0,0);animation:spSweep 1.05s cubic-bezier(.3,.1,.3,1) .15s both;will-change:transform}
+.spBloom{position:absolute;inset:-25%;background:radial-gradient(closest-side,rgba(255,246,214,.9),rgba(255,246,214,0) 70%);opacity:0;animation:spBloom .9s ease .5s both;mix-blend-mode:screen}
+@keyframes spSweep{0%{transform:translate3d(-140%,0,0)}100%{transform:translate3d(320%,0,0)}}
+@keyframes spBloom{0%{opacity:0}45%{opacity:.85}100%{opacity:0}}
+@keyframes spOut{to{opacity:0;visibility:hidden}}
+@media (prefers-reduced-motion: reduce){#splash{animation:spOut .35s ease .4s both}.spBand,.spBloom{display:none}}
 </style>
 </head>
 <body>
+<div id="splash" aria-hidden="true"><div class="spMark"><img class="spLogo" src="splash-logo.jpg" alt=""><span class="spMask"><span class="spBand"></span></span><span class="spBloom"></span></div></div>
 <header id="hdr"></header>
 <main>
  <div id="pageHome">
@@ -316,7 +331,7 @@ const PRODUCT_TYPES=[
  {id:"bagkg",name:"كيس كيلو"},
  {id:"talqima",name:"كيس تلقيمة"}
 ];
-const APPVER="28";let pinged=false;
+const APPVER="29";let pinged=false;
 let DEVID=(function(){try{let d=localStorage.getItem("ghazala_dev");if(!d){d="dev-"+Math.random().toString(36).slice(2,10);localStorage.setItem("ghazala_dev",d);}return d;}catch(e){return "dev-unknown";}})();
 let db=JSON.parse(localStorage.getItem("ghazala_db")||'{"customers":[]}');
 if(!db.settings)db.settings={prices:{}};
@@ -1013,6 +1028,13 @@ function autoSync(){try{if(document.hidden)return;if(Date.now()-lastAuto<40000)r
 setInterval(autoSync,60000);
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)autoSync();});
 window.addEventListener("online",()=>autoSync());
+(function(){var sp=document.getElementById("splash");if(!sp)return;var gone=false;
+ function kill(){if(gone)return;gone=true;sp.style.display="none";}
+ sp.addEventListener("animationend",function(e){if(e.animationName==="spOut")kill();});
+ setTimeout(kill,2200);
+ window.addEventListener("pointerdown",kill,{passive:true,once:true});
+ window.addEventListener("keydown",kill,{once:true});
+})();
 </script>
 </body>
 </html>
