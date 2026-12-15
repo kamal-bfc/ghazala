@@ -166,6 +166,7 @@ header{background:transparent;text-shadow:0 1px 6px #000000a6}
 .gzme{align-self:flex-start;background:#fff;border:1px solid var(--line);color:var(--ink)}
 .gzma{align-self:flex-end;background:#f5ece1;color:var(--brown);border:1px solid #eadfcd}
 #gzRow{display:flex;gap:8px;padding:9px;border-top:1px solid var(--line);background:#f9f7f2}
+.gzthink{opacity:.55;letter-spacing:3px}
 #gzIn{flex:1;padding:11px 13px;border:1px solid var(--line);border-radius:12px;font:inherit;font-size:14px;background:#fff;color:var(--ink)}
 #gzIn:focus{outline:none;border-color:var(--gold);box-shadow:0 0 0 3px rgba(197,154,89,.18)}
 #gzSend{padding:11px 18px;border:0;border-radius:12px;background:var(--brown);color:#fff;font:inherit;font-size:14px;font-weight:800;cursor:pointer}
@@ -349,7 +350,7 @@ const PRODUCT_TYPES=[
  {id:"bagkg",name:"كيس كيلو"},
  {id:"talqima",name:"كيس تلقيمة"}
 ];
-const APPVER="37";let pinged=false;
+const APPVER="38";let pinged=false;
 let DEVID=(function(){try{let d=localStorage.getItem("ghazala_dev");if(!d){d="dev-"+Math.random().toString(36).slice(2,10);localStorage.setItem("ghazala_dev",d);}return d;}catch(e){return "dev-unknown";}})();
 let db=JSON.parse(localStorage.getItem("ghazala_db")||'{"customers":[]}');
 if(!db.settings)db.settings={prices:{}};
@@ -1061,6 +1062,19 @@ window.addEventListener("online",()=>autoSync());
   <div id="gzMsgs"></div>
   <div id="gzRow"><input id="gzIn" placeholder="اسألني عن حساب او قسط..." onkeydown="if(event.key==='Enter')gzAsk()"><button id="gzSend" onclick="gzAsk()">ابعت</button></div>
 </div>
+<!-- ==========================================================================
+     مساعد غزالة - مفتاح الموديل (Google Gemini)
+     GHAZALA AI KEY: put the key between the two quotes on the line marked below.
+     Nothing else in this file has to change for the key.
+     ========================================================================== -->
+<script>
+window.GZ_AI={
+  key:"",                                  /* <== المفتاح هنا | paste the key here */
+  model:"gemini-3.8-flash",
+  endpoint:"https://generativelanguage.googleapis.com/v1beta/interactions",
+  timeoutMs:12000
+};
+</script>
 <script>
 /* Ghazala assistant (rules, on-device) */
 (function(){
@@ -1180,12 +1194,9 @@ window.addEventListener("online",()=>autoSync());
     if(strong.length>1 && strong[1].score>=strong[0].score-0.08) return {c:strong[0].c, score:strong[0].score, ambiguous:true};
     return strong[0];
   }
-  
+  const E={norm:norm,loose:loose,syn:syn,tokens:tokens,lev:lev,matchCustomer:matchCustomer,strip:strip};
 
-
-const E={norm:norm,loose:loose,syn:syn,tokens:tokens,lev:lev,matchCustomer:matchCustomer,strip:strip};
 /* Ghazala rules assistant - intents + answers over the local ledger */
-
 
 function money(n){ return (Math.round(Number(n)*100)/100).toLocaleString('en-US') + ' ج.م'; }
 function todayStr(){ const d=new Date(); return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-'); }
@@ -1233,7 +1244,7 @@ function answer(text, db, ctx){
   const customers = (db&&db.customers)||[];
   const rawT = E.loose(text);
   if(/(^|\s)(امسح|احذف|ضيف|اضف)(\s|$)/.test(rawT))
-    return {intent:'unknown', text:'انا بقرا الحسابات بس، مش بمسح ولا بضيف. الاضافة والحذف من الشاشات نفسها.', ctx};
+    return {intent:'unknown', noModel:true, text:'انا بقرا الحسابات بس، مش بمسح ولا بضيف. الاضافة والحذف من الشاشات نفسها.', ctx};
   const norm = E.loose(text);
 
   // continuation: "وكمان" / "وأخوه" / "وهو" -> same question about the remembered customer
@@ -1341,26 +1352,187 @@ function needName(intent, customers, ctx, q){
   return {intent:intent+'_need_name', text:q+(names?(' عندك: '+names):''), ctx};
 }
 
+// ---- facts handed to the model: every number is computed here, never by the model ----
+function facts(text, db){
+  const customers=(db&&db.customers)||[];
+  const td=todayStr(), tm=tomorrowStr();
+  const r2=n=>Math.round(Number(n||0)*100)/100;
+  let focus=null;
+  try{ const m=E.matchCustomer(text, customers); if(m && !m.ambiguous) focus=m.c; }catch(e){}
+  function row(c, deep){
+    const o={name:c.name, sales:r2(invSum(c)), paid:r2(paySum(c)), balance:r2(balance(c))};
+    const items=planItems(c);
+    if(items && items.length) o.plan=items.map(i=>({due:i.due, amount:r2(i.amount), left:r2(i.left)}));
+    if(deep){
+      const ps=(c.transactions||[]).filter(x=>x.type==='payment').sort((a,b)=>new Date(b.date)-new Date(a.date)).slice(0,5);
+      if(ps.length) o.payments=ps.map(p=>({amount:r2(p.amount), date:String(p.date||'').slice(0,10)}));
+      const iv=(c.transactions||[]).filter(x=>x.type==='invoice').sort((a,b)=>new Date(b.date)-new Date(a.date)).slice(0,5);
+      if(iv.length) o.invoices=iv.map(x=>({amount:r2(x.total), date:String(x.date||'').slice(0,10)}));
+    }
+    return o;
+  }
+  const owing=customers.filter(c=>balance(c)>0.004);
+  const out={today:td, tomorrow:tm, customer_count:customers.length, owing_count:owing.length,
+             total_outstanding:r2(customers.reduce((s,c)=>s+Math.max(0,balance(c)),0))};
+  if(focus){
+    out.focus=row(focus,true);
+    out.others=customers.filter(c=>c.id!==focus.id).slice(0,20).map(c=>({name:c.name, balance:r2(balance(c))}));
+  }else{
+    out.customers=customers.slice(0,25).map(c=>row(c,false));
+  }
+  const od=[],dt=[],dm=[];
+  for(const c of customers) for(const i of openItems(c)){
+    if(i.due<td) od.push({name:c.name, due:i.due, left:r2(i.left)});
+    else if(i.due===td) dt.push({name:c.name, due:i.due, left:r2(i.left)});
+    else if(i.due===tm) dm.push({name:c.name, due:i.due, left:r2(i.left)});
+  }
+  if(od.length) out.overdue=od.slice(0,10);
+  if(dt.length) out.due_today=dt.slice(0,10);
+  if(dm.length) out.due_tomorrow=dm.slice(0,10);
+  const lp=[];
+  for(const c of customers){
+    const ps=(c.transactions||[]).filter(x=>x.type==='payment').sort((a,b)=>new Date(b.date)-new Date(a.date));
+    if(ps.length) lp.push({name:c.name, amount:r2(ps[0].amount), date:String(ps[0].date||'').slice(0,10)});
+  }
+  if(lp.length) out.last_payment=lp.slice(0,10);
+  return out;
+}
+window.GZ_ASSIST={answer:answer,facts:facts};
 
-window.GZ_ASSIST={answer:answer};
+})();
+</script>
+<script>
+/* Ghazala assistant - optional model path (Google Gemini, called from the phone)
+   Runs ONLY when the on-device rules cannot answer. Read-only: it returns text.
+   Every number in the reply must already exist in the facts we computed here. */
+window.GZ_MODEL=(function(){
+  const AR2EN={'٠':'0','١':'1','٢':'2','٣':'3','٤':'4','٥':'5','٦':'6','٧':'7','٨':'8','٩':'9'};
+  const SYS=[
+    'انت مساعد جوه تطبيق حسابات لمحل بن. اسمك مساعد غزالة.',
+    'اتكلم مصري بسيط وقصير: جملة او جملتين على الاكتر، من غير مقدمات ولا خاتمة.',
+    'كل الارقام محسوبة وجاهزة في البيانات اللي بتيجي مع السؤال. استخدمها زي ما هي بالظبط.',
+    'ممنوع تحسب او تجمع او تطرح او تخترع اي رقم. لو الرقم مش موجود في البيانات، قول انك مش متأكد ومتقولش اي رقم.',
+    'لو السؤال مش عن حسابات العملاء والاقساط، قول باختصار انك بتساعد في الحسابات بس.',
+    'انت بتقرا بس: عمرك ما تقول انك ضفت او عدلت او مسحت حاجة.',
+    'اكتب نص عادي بس، من غير رموز ولا ماركداون ولا قوايم.'
+  ].join(' ');
+
+  function clean(s){
+    return String(s==null?'':s)
+      .replace(/[٠-٩]/g,d=>AR2EN[d])
+      .replace(/[٫،]/g,'.')
+      .replace(/(\d),(?=\d{3}(\D|$))/g,'$1');
+  }
+  function nums(s){
+    const out=[]; const re=/\d+(?:\.\d+)?/g; let m; const t=clean(s);
+    while((m=re.exec(t))) out.push(m[0]);
+    return out;
+  }
+  function allowed(obj){
+    const set=new Set();
+    const add=v=>{ if(v===''||v==null) return; const n=Number(v); if(isFinite(n)) set.add(String(n)); };
+    const walk=v=>{
+      if(v==null) return;
+      if(typeof v==='number'){ add(v); if(Number.isInteger(v)) add(v); return; }
+      if(typeof v==='string'){ nums(v).forEach(add); return; }
+      if(Array.isArray(v)){ v.forEach(walk); return; }
+      if(typeof v==='object'){ Object.keys(v).forEach(k=>{ walk(k); walk(v[k]); }); }
+    };
+    walk(obj);
+    return set;
+  }
+  function pickText(j){
+    if(!j||typeof j!=='object') return '';
+    if(typeof j.output_text==='string' && j.output_text.trim()) return j.output_text.trim();
+    let out='';
+    if(Array.isArray(j.steps)){
+      for(const st of j.steps){
+        if(!st||st.type!=='model_output'||!Array.isArray(st.content)) continue;
+        for(const c of st.content) if(c&&c.type==='text'&&typeof c.text==='string') out+=c.text;
+      }
+    }
+    if(!out && Array.isArray(j.candidates)){
+      const c=j.candidates[0];
+      if(c&&c.content&&Array.isArray(c.content.parts))
+        for(const p of c.content.parts) if(p&&typeof p.text==='string') out+=p.text;
+    }
+    return out.trim();
+  }
+  function tidy(s){
+    let t=String(s||'').replace(/[*_`#>]/g,'').replace(/[ \t]+/g,' ').replace(/\n{2,}/g,'\n').trim();
+    if(t.length>600){ const cut=t.slice(0,600); const i=Math.max(cut.lastIndexOf('.'),cut.lastIndexOf('\n')); t=(i>80?cut.slice(0,i):cut).trim(); }
+    return t;
+  }
+  const last={reason:'',text:'',body:null};
+  function ask(q, db){
+    const cfg=window.GZ_AI||{};
+    if(!cfg.key || !cfg.endpoint) { last.reason='no-key'; return Promise.resolve(null); }
+    if(!window.GZ_ASSIST || !window.GZ_ASSIST.facts){ last.reason='no-facts'; return Promise.resolve(null); }
+    let facts=null;
+    try{ facts=window.GZ_ASSIST.facts(q, db); }catch(e){ last.reason='facts-error'; return Promise.resolve(null); }
+    const body={
+      model:cfg.model||'gemini-3.8-flash',
+      store:false,
+      system_instruction:SYS,
+      input:'السؤال: '+String(q||'')+'\n\nالبيانات:\n'+JSON.stringify(facts),
+      generation_config:{max_output_tokens:300}
+    };
+    last.body=body; last.reason=''; last.text='';
+    const ctl=(typeof AbortController!=='undefined')?new AbortController():null;
+    const timer=ctl?setTimeout(function(){ try{ctl.abort();}catch(e){} }, cfg.timeoutMs||12000):null;
+    /* only these two headers: Google's CORS preflight rejects anything else */
+    const headers={'Content-Type':'application/json','x-goog-api-key':cfg.key};
+    return fetch(cfg.endpoint,{method:'POST',headers:headers,body:JSON.stringify(body),signal:ctl?ctl.signal:undefined})
+      .then(function(r){
+        if(!r||!r.ok){ last.reason='http-'+(r?r.status:'none'); return null; }
+        return r.json().catch(function(){ last.reason='bad-json'; return null; });
+      })
+      .then(function(j){
+        if(timer) clearTimeout(timer);
+        if(!j) return null;
+        const raw=pickText(j);
+        if(!raw){ last.reason='empty'; return null; }
+        const ok=allowed(facts); const bad=nums(raw).filter(n=>!ok.has(String(Number(n))));
+        if(bad.length){ last.reason='number-guard:'+bad.slice(0,3).join(','); return null; }
+        const t=tidy(raw);
+        if(!t){ last.reason='empty'; return null; }
+        last.text=t;
+        return t;
+      })
+      .catch(function(e){
+        if(timer) clearTimeout(timer);
+        last.reason=(e&&e.name==='AbortError')?'timeout':'network';
+        return null;
+      });
+  }
+  return {ask:ask,_last:last,_pickText:pickText,_nums:nums,_allowed:allowed,_tidy:tidy,SYS:SYS};
 })();
 
 </script>
 
 <script>
 (function(){
-  var ctx={};
+  var ctx={}, busy=false;
   window.gzOpen=function(){document.getElementById('gzPanel').classList.add('open');var i=document.getElementById('gzIn');if(i)i.focus();
     if(!document.getElementById('gzMsgs').childElementCount){gzSay('a','اهلا. اسألني: الباقي على فلان كام؟ مين عليه فلوس؟ مين قسطه بكرة؟ مين متأخر؟');}};
   window.gzClose=function(){document.getElementById('gzPanel').classList.remove('open');};
-  function gzSay(who,text){var b=document.createElement('div');b.className='gzm '+(who==='a'?'gzma':'gzme');b.textContent=text;var m=document.getElementById('gzMsgs');m.appendChild(b);m.scrollTop=m.scrollHeight;}
+  function gzSay(who,text){var b=document.createElement('div');b.className='gzm '+(who==='a'?'gzma':'gzme');b.textContent=text;var m=document.getElementById('gzMsgs');m.appendChild(b);m.scrollTop=m.scrollHeight;return b;}
+  function gzThinking(){var b=gzSay('a','...');b.classList.add('gzthink');return b;}
   window.gzAsk=function(){
-    var inp=document.getElementById('gzIn');var q=(inp.value||'').trim();if(!q)return;inp.value='';
+    var inp=document.getElementById('gzIn');var q=(inp.value||'').trim();if(!q||busy)return;inp.value='';
     gzSay('u',q);
     var res;
     try{ res=window.GZ_ASSIST.answer(q,db,ctx); }catch(e){ res={text:'حصلت مشكلة وانا بقرا السؤال.'}; }
     ctx=res.ctx||ctx;
-    gzSay('a',res.text);
+    var cfg=window.GZ_AI||{};
+    var tryModel = res && res.intent==='unknown' && !res.noModel && !!cfg.key && !!(window.GZ_MODEL&&window.GZ_MODEL.ask);
+    if(!tryModel){ gzSay('a',res.text); return; }
+    busy=true; var tip=gzThinking();
+    function done(txt){ if(tip&&tip.parentNode)tip.parentNode.removeChild(tip); busy=false; gzSay('a',txt||res.text); }
+    var p=null;
+    try{ p=window.GZ_MODEL.ask(q,db); }catch(e){ p=null; }
+    if(!p||typeof p.then!=='function'){ done(null); return; }
+    p.then(function(t){done(t);},function(){done(null);});
   };
 })();
 </script>
