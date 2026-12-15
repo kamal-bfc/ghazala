@@ -350,7 +350,7 @@ const PRODUCT_TYPES=[
  {id:"bagkg",name:"كيس كيلو"},
  {id:"talqima",name:"كيس تلقيمة"}
 ];
-const APPVER="38";let pinged=false;
+const APPVER="39";let pinged=false;
 let DEVID=(function(){try{let d=localStorage.getItem("ghazala_dev");if(!d){d="dev-"+Math.random().toString(36).slice(2,10);localStorage.setItem("ghazala_dev",d);}return d;}catch(e){return "dev-unknown";}})();
 let db=JSON.parse(localStorage.getItem("ghazala_db")||'{"customers":[]}');
 if(!db.settings)db.settings={prices:{}};
@@ -1074,6 +1074,14 @@ window.GZ_AI={
   endpoint:"https://generativelanguage.googleapis.com/v1beta/interactions",
   timeoutMs:12000
 };
+/* اختياري: تركيب المفتاح على الموبايل من لينك خاص من غير ما يتكتب في الريبو
+   Optional: a private link ending in #k=... installs the key on this phone only. */
+(function(){
+  try{
+    var m=/(?:^|[#&])k=([A-Za-z0-9_\-]{20,90})/.exec(location.hash||'');
+    if(m){ localStorage.setItem('gz_ai_key', m[1]); history.replaceState(null,'',location.pathname+location.search); }
+  }catch(e){}
+})();
 </script>
 <script>
 /* Ghazala assistant (rules, on-device) */
@@ -1464,9 +1472,17 @@ window.GZ_MODEL=(function(){
     return t;
   }
   const last={reason:'',text:'',body:null};
+  /* the key comes from the marked spot in index.html, or from this phone only
+     (a private link ending in #k=... stores it in localStorage, never in the repo) */
+  function key(){
+    const cfg=window.GZ_AI||{};
+    if(cfg.key) return String(cfg.key).trim();
+    try{ return String(localStorage.getItem('gz_ai_key')||'').trim(); }catch(e){ return ''; }
+  }
   function ask(q, db){
     const cfg=window.GZ_AI||{};
-    if(!cfg.key || !cfg.endpoint) { last.reason='no-key'; return Promise.resolve(null); }
+    const K=key();
+    if(!K || !cfg.endpoint) { last.reason='no-key'; return Promise.resolve(null); }
     if(!window.GZ_ASSIST || !window.GZ_ASSIST.facts){ last.reason='no-facts'; return Promise.resolve(null); }
     let facts=null;
     try{ facts=window.GZ_ASSIST.facts(q, db); }catch(e){ last.reason='facts-error'; return Promise.resolve(null); }
@@ -1481,7 +1497,7 @@ window.GZ_MODEL=(function(){
     const ctl=(typeof AbortController!=='undefined')?new AbortController():null;
     const timer=ctl?setTimeout(function(){ try{ctl.abort();}catch(e){} }, cfg.timeoutMs||12000):null;
     /* only these two headers: Google's CORS preflight rejects anything else */
-    const headers={'Content-Type':'application/json','x-goog-api-key':cfg.key};
+    const headers={'Content-Type':'application/json','x-goog-api-key':K};
     return fetch(cfg.endpoint,{method:'POST',headers:headers,body:JSON.stringify(body),signal:ctl?ctl.signal:undefined})
       .then(function(r){
         if(!r||!r.ok){ last.reason='http-'+(r?r.status:'none'); return null; }
@@ -1505,7 +1521,7 @@ window.GZ_MODEL=(function(){
         return null;
       });
   }
-  return {ask:ask,_last:last,_pickText:pickText,_nums:nums,_allowed:allowed,_tidy:tidy,SYS:SYS};
+  return {ask:ask,key:key,_last:last,_pickText:pickText,_nums:nums,_allowed:allowed,_tidy:tidy,SYS:SYS};
 })();
 
 </script>
@@ -1525,7 +1541,8 @@ window.GZ_MODEL=(function(){
     try{ res=window.GZ_ASSIST.answer(q,db,ctx); }catch(e){ res={text:'حصلت مشكلة وانا بقرا السؤال.'}; }
     ctx=res.ctx||ctx;
     var cfg=window.GZ_AI||{};
-    var tryModel = res && res.intent==='unknown' && !res.noModel && !!cfg.key && !!(window.GZ_MODEL&&window.GZ_MODEL.ask);
+    var hasKey = !!cfg.key || !!(window.GZ_MODEL && window.GZ_MODEL.key && window.GZ_MODEL.key());
+    var tryModel = res && res.intent==='unknown' && !res.noModel && hasKey && !!(window.GZ_MODEL&&window.GZ_MODEL.ask);
     if(!tryModel){ gzSay('a',res.text); return; }
     busy=true; var tip=gzThinking();
     function done(txt){ if(tip&&tip.parentNode)tip.parentNode.removeChild(tip); busy=false; gzSay('a',txt||res.text); }
