@@ -374,7 +374,7 @@ const PRODUCT_TYPES=[
  {id:"bagkg",name:"كيس كيلو"},
  {id:"talqima",name:"كيس تلقيمة"}
 ];
-const APPVER="45";let pinged=false;
+const APPVER="46";let pinged=false;
 let DEVID=(function(){try{let d=localStorage.getItem("ghazala_dev");if(!d){d="dev-"+Math.random().toString(36).slice(2,10);localStorage.setItem("ghazala_dev",d);}return d;}catch(e){return "dev-unknown";}})();
 let db=JSON.parse(localStorage.getItem("ghazala_db")||'{"customers":[]}');
 if(!db.settings)db.settings={prices:{}};
@@ -1390,49 +1390,82 @@ function needName(intent, customers, ctx, q){
   return {intent:intent+'_need_name', text:q+(names?(' عندك: '+names):''), ctx};
 }
 
-// ---- facts handed to the model: every number is computed here, never by the model ----
+// ---- the snapshot handed to the model: every number computed here, never by the model ----
 function facts(text, db){
   const customers=(db&&db.customers)||[];
   const td=todayStr(), tm=tomorrowStr();
+  const weekAgo=(function(){const d=new Date(Date.now()-7*86400000);return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');})();
   const r2=n=>Math.round(Number(n||0)*100)/100;
+  const day=x=>String(x||'').slice(0,10);
+  const MAXC=40, MAXITEMS=12, MAXRECENT=20;
   let focus=null;
   try{ const m=E.matchCustomer(text, customers); if(m && !m.ambiguous) focus=m.c; }catch(e){}
-  function row(c, deep){
-    const o={name:c.name, sales:r2(invSum(c)), paid:r2(paySum(c)), balance:r2(balance(c))};
-    const items=planItems(c);
-    if(items && items.length) o.plan=items.map(i=>({due:i.due, amount:r2(i.amount), left:r2(i.left)}));
-    if(deep){
-      const ps=(c.transactions||[]).filter(x=>x.type==='payment').sort((a,b)=>new Date(b.date)-new Date(a.date)).slice(0,5);
-      if(ps.length) o.payments=ps.map(p=>({amount:r2(p.amount), date:String(p.date||'').slice(0,10)}));
-      const iv=(c.transactions||[]).filter(x=>x.type==='invoice').sort((a,b)=>new Date(b.date)-new Date(a.date)).slice(0,5);
-      if(iv.length) o.invoices=iv.map(x=>({amount:r2(x.total), date:String(x.date||'').slice(0,10)}));
-    }
-    return o;
-  }
-  const owing=customers.filter(c=>balance(c)>0.004);
-  const out={today:td, tomorrow:tm, customer_count:customers.length, owing_count:owing.length,
-             total_outstanding:r2(customers.reduce((s,c)=>s+Math.max(0,balance(c)),0))};
-  if(focus){
-    out.focus=row(focus,true);
-    out.others=customers.filter(c=>c.id!==focus.id).slice(0,20).map(c=>({name:c.name, balance:r2(balance(c))}));
-  }else{
-    out.customers=customers.slice(0,25).map(c=>row(c,false));
-  }
-  const od=[],dt=[],dm=[];
-  for(const c of customers) for(const i of openItems(c)){
-    if(i.due<td) od.push({name:c.name, due:i.due, left:r2(i.left)});
-    else if(i.due===td) dt.push({name:c.name, due:i.due, left:r2(i.left)});
-    else if(i.due===tm) dm.push({name:c.name, due:i.due, left:r2(i.left)});
-  }
-  if(od.length) out.overdue=od.slice(0,10);
-  if(dt.length) out.due_today=dt.slice(0,10);
-  if(dm.length) out.due_tomorrow=dm.slice(0,10);
-  const lp=[];
+
+  const rows=[];
+  let sold=0, paid=0, outstanding=0, owing=0;
+  const overdue=[], dueT=[], dueTm=[], paidWeek=[];
+  const recent=[];
+  let recentTotal=0;
+
   for(const c of customers){
-    const ps=(c.transactions||[]).filter(x=>x.type==='payment').sort((a,b)=>new Date(b.date)-new Date(a.date));
-    if(ps.length) lp.push({name:c.name, amount:r2(ps[0].amount), date:String(ps[0].date||'').slice(0,10)});
+    const s0=r2(invSum(c)), p0=r2(paySum(c)), b0=r2(balance(c));
+    sold+=s0; paid+=p0; if(b0>0.004){ outstanding+=b0; owing++; }
+    const items=planItems(c)||null;
+    const open=items? items.filter(i=>i.left>0.004) : [];
+    const next=open.length? open.slice().sort((a,b)=>a.due<b.due?-1:1)[0] : null;
+    const row={name:c.name, balance:b0, sold:s0, paid:p0};
+    if(next) row.next_due={date:next.due, amount:r2(next.amount), left:r2(next.left)};
+    if(items&&items.length){
+      const pl={count:items.length, each:items.slice(0,1).map(i=>r2(i.amount))[0],
+                paid_count:items.filter(i=>i.left<=0.004).length,
+                unpaid_count:open.length,
+                items:items.slice(0,MAXITEMS).map(i=>({due:i.due, amount:r2(i.amount), left:r2(i.left)}))};
+      if(items.length>MAXITEMS) pl.capped=true;
+      row.plan=pl;
+    }
+    const ps=(c.transactions||[]).filter(x=>x.type==='payment');
+    const lastP=ps.slice().sort((a,b)=>new Date(b.date)-new Date(a.date))[0];
+    if(lastP) row.last_payment={date:day(lastP.date), amount:r2(lastP.amount)};
+    for(const t of (c.transactions||[])){
+      recentTotal++;
+      const d=day(t.date);
+      const amt=r2(t.type==='invoice'?t.total:t.amount);
+      recent.push({date:d, customer:c.name, kind:(t.type==='invoice'?'sale':'payment'), amount:amt});
+      if(t.type==='payment' && d>=weekAgo){
+        const hit=paidWeek.filter(x=>x.name===c.name)[0];
+        if(hit) hit.amount=r2(hit.amount+amt); else paidWeek.push({name:c.name, amount:amt});
+      }
+    }
+    for(const i of open){
+      if(i.due<td) overdue.push({name:c.name, due:i.due, left:r2(i.left)});
+      else if(i.due===td) dueT.push({name:c.name, due:i.due, left:r2(i.left)});
+      else if(i.due===tm) dueTm.push({name:c.name, due:i.due, left:r2(i.left)});
+    }
+    rows.push(row);
   }
-  if(lp.length) out.last_payment=lp.slice(0,10);
+
+  rows.sort((a,b)=>b.balance-a.balance);
+  const shown=rows.slice(0,MAXC);
+  recent.sort((a,b)=>a.date<b.date?1:(a.date>b.date?-1:0));
+
+  const out={
+    today:td, tomorrow:tm,
+    totals:{customers:customers.length, owing:owing, outstanding:r2(outstanding), sold:r2(sold), paid:r2(paid)},
+    customers:shown,
+    recent:recent.slice(0,MAXRECENT),
+    recent_shown:Math.min(MAXRECENT,recent.length),
+    recent_total:recentTotal
+  };
+  if(rows.length>MAXC) out.customers_capped={shown:MAXC, total:rows.length};
+  if(recent.length>MAXRECENT) out.recent_capped=true;
+  if(paidWeek.length) out.paid_last_7_days=paidWeek.slice(0,MAXC);
+  if(overdue.length) out.overdue=overdue.slice(0,MAXC);
+  if(dueT.length) out.due_today=dueT.slice(0,MAXC);
+  if(dueTm.length) out.due_tomorrow=dueTm.slice(0,MAXC);
+  if(focus){
+    const f=rows.filter(r=>r.name===focus.name)[0];
+    if(f) out.focus=f.name;
+  }
   return out;
 }
 window.GZ_ASSIST={answer:answer,facts:facts};
@@ -1450,6 +1483,8 @@ window.GZ_MODEL=(function(){
     'اتكلم مصري بسيط وقصير: جملة او جملتين على الاكتر، من غير مقدمات ولا خاتمة.',
     'كل الارقام محسوبة وجاهزة في البيانات اللي بتيجي مع السؤال. استخدمها زي ما هي بالظبط.',
     'ممنوع تحسب او تجمع او تطرح او تخترع اي رقم. لو الرقم مش موجود في البيانات، قول انك مش متأكد ومتقولش اي رقم.',
+    'لو البيانات مش فيها الاجابة، قول بصراحة ان الحاجة دي مش في الحسابات، ومتخترعش عميل ولا مبلغ ولا تاريخ.',
+    'لو السؤال عن حاجة محتاجة تفكير في اكتر من عميل، بص على كل العملاء في البيانات قبل ما ترد.',
     'لو السؤال مش عن حسابات العملاء والاقساط، قول باختصار انك بتساعد في الحسابات بس.',
     'انت بتقرا بس: عمرك ما تقول انك ضفت او عدلت او مسحت حاجة.',
     'اكتب نص عادي بس، من غير رموز ولا ماركداون ولا قوايم.'
