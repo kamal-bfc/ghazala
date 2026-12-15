@@ -374,7 +374,7 @@ const PRODUCT_TYPES=[
  {id:"bagkg",name:"كيس كيلو"},
  {id:"talqima",name:"كيس تلقيمة"}
 ];
-const APPVER="42";let pinged=false;
+const APPVER="43";let pinged=false;
 let DEVID=(function(){try{let d=localStorage.getItem("ghazala_dev");if(!d){d="dev-"+Math.random().toString(36).slice(2,10);localStorage.setItem("ghazala_dev",d);}return d;}catch(e){return "dev-unknown";}})();
 let db=JSON.parse(localStorage.getItem("ghazala_db")||'{"customers":[]}');
 if(!db.settings)db.settings={prices:{}};
@@ -1101,7 +1101,7 @@ window.addEventListener("online",()=>autoSync());
 window.GZ_AI={
   key:"",                                  /* <== المفتاح هنا | paste the key here */
   model:"gemini-3.8-flash",
-  endpoint:"https://generativelanguage.googleapis.com/v1beta/interactions",
+  api:"https://generativelanguage.googleapis.com/v1beta/models/",
   timeoutMs:12000
 };
 /* اختياري: تركيب المفتاح على الموبايل من لينك خاص من غير ما يتكتب في الريبو
@@ -1502,6 +1502,19 @@ window.GZ_MODEL=(function(){
     return t;
   }
   const last={reason:'',text:'',body:null};
+  function url(){
+    const cfg=window.GZ_AI||{};
+    const base=cfg.api||'https://generativelanguage.googleapis.com/v1beta/models/';
+    const m=cfg.model||'gemini-3.8-flash';
+    return base+encodeURIComponent(m)+':generateContent';
+  }
+  function payload(q, facts, maxTokens){
+    return {
+      contents:[{role:'user',parts:[{text:'السؤال: '+String(q||'')+'\n\nالبيانات:\n'+JSON.stringify(facts)}]}],
+      systemInstruction:{parts:[{text:SYS}]},
+      generationConfig:{maxOutputTokens:maxTokens}
+    };
+  }
   /* the key comes from the marked spot in index.html, or from this phone only
      (a private link ending in #k=... stores it in localStorage, never in the repo) */
   function key(){
@@ -1512,23 +1525,17 @@ window.GZ_MODEL=(function(){
   function ask(q, db){
     const cfg=window.GZ_AI||{};
     const K=key();
-    if(!K || !cfg.endpoint) { last.reason='no-key'; return Promise.resolve(null); }
+    if(!K) { last.reason='no-key'; return Promise.resolve(null); }
     if(!window.GZ_ASSIST || !window.GZ_ASSIST.facts){ last.reason='no-facts'; return Promise.resolve(null); }
     let facts=null;
     try{ facts=window.GZ_ASSIST.facts(q, db); }catch(e){ last.reason='facts-error'; return Promise.resolve(null); }
-    const body={
-      model:cfg.model||'gemini-3.8-flash',
-      store:false,
-      system_instruction:SYS,
-      input:'السؤال: '+String(q||'')+'\n\nالبيانات:\n'+JSON.stringify(facts),
-      generation_config:{max_output_tokens:300}
-    };
+    const body=payload(q,facts,300);
     last.body=body; last.reason=''; last.text='';
     const ctl=(typeof AbortController!=='undefined')?new AbortController():null;
     const timer=ctl?setTimeout(function(){ try{ctl.abort();}catch(e){} }, cfg.timeoutMs||12000):null;
     /* only these two headers: Google's CORS preflight rejects anything else */
     const headers={'Content-Type':'application/json','x-goog-api-key':K};
-    return fetch(cfg.endpoint,{method:'POST',headers:headers,body:JSON.stringify(body),signal:ctl?ctl.signal:undefined})
+    return fetch(url(),{method:'POST',headers:headers,body:JSON.stringify(body),signal:ctl?ctl.signal:undefined})
       .then(function(r){
         if(!r||!r.ok){ last.reason='http-'+(r?r.status:'none'); return null; }
         return r.json().catch(function(){ last.reason='bad-json'; return null; });
@@ -1559,20 +1566,22 @@ window.GZ_MODEL=(function(){
     if(!K) return Promise.resolve('nokey');
     const ctl=(typeof AbortController!=='undefined')?new AbortController():null;
     const timer=ctl?setTimeout(function(){ try{ctl.abort();}catch(e){} }, cfg.timeoutMs||12000):null;
-    const body={model:cfg.model||'gemini-3.8-flash',store:false,input:'رد بكلمة واحدة: تمام',generation_config:{max_output_tokens:16}};
-    return fetch(cfg.endpoint,{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':K},body:JSON.stringify(body),signal:ctl?ctl.signal:undefined})
+    const body={contents:[{role:'user',parts:[{text:'رد بكلمة واحدة: تمام'}]}],generationConfig:{maxOutputTokens:16}};
+    return fetch(url(),{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':K},body:JSON.stringify(body),signal:ctl?ctl.signal:undefined})
       .then(function(r){
         if(timer) clearTimeout(timer);
         if(r&&r.ok) return r.json().then(function(j){ return pickText(j)?'ok':'unreachable'; }).catch(function(){ return 'unreachable'; });
         const st=r?r.status:0;
         return r.json().catch(function(){ return null; }).then(function(j){
           const msg=JSON.stringify(j||'').toUpperCase();
-          if(st===400||st===403){
+          if(st===400||st===401||st===403){
             if(msg.indexOf('API_KEY_INVALID')>=0||msg.indexOf('API KEY NOT VALID')>=0||msg.indexOf('PERMISSION_DENIED')>=0||msg.indexOf('API_KEY')>=0) return 'badkey';
-            return 'unreachable';
+            return 'rejected';
           }
+          if(st===404) return 'nomodel';
           if(st===429) return 'quota';
-          return 'unreachable';
+          if(st>=500) return 'unreachable';
+          return 'rejected';
         });
       })
       .catch(function(){ if(timer) clearTimeout(timer); return 'unreachable'; });
@@ -1589,6 +1598,8 @@ window.GZ_MODEL=(function(){
           badkey:'المفتاح مش صح. اتأكد انك نسخته كله من جوجل.',
           quota:'المفتاح شغال بس حد الاستخدام خلص دلوقتي. جرّب بعد شوية.',
           unreachable:'مش عارف أوصل بجوجل دلوقتي. اتأكد من النت وجرّب تاني.',
+          nomodel:'المفتاح مقبول بس الموديل مش متاح للحساب ده. قوللي وأنا اظبطه.',
+          rejected:'جوجل رفض الطلب. جرّب تاني بعد شوية.',
           nokey:'مفيش مفتاح. المساعد بيرد بالقواعد بس.'};
   window.gzOpen=function(){document.getElementById('gzPanel').classList.add('open');var i=document.getElementById('gzIn');if(i)i.focus();
     if(!document.getElementById('gzMsgs').childElementCount){gzSay('a','اهلا. اسألني: الباقي على فلان كام؟ مين عليه فلوس؟ مين قسطه بكرة؟ مين متأخر؟');}};
