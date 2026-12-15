@@ -166,6 +166,19 @@ header{background:transparent;text-shadow:0 1px 6px #000000a6}
 .gzme{align-self:flex-start;background:#fff;border:1px solid var(--line);color:var(--ink)}
 .gzma{align-self:flex-end;background:#f5ece1;color:var(--brown);border:1px solid #eadfcd}
 #gzRow{display:flex;gap:8px;padding:9px;border-top:1px solid var(--line);background:#f9f7f2}
+#gzSet{display:none;padding:11px 14px;background:#fdf9f2;border-bottom:1px solid var(--line)}
+#gzSet.open{display:block}
+.gzsl{font-size:12.5px;color:var(--muted);margin-bottom:6px}
+#gzKey{width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid var(--line);border-radius:12px;font:inherit;font-size:14px;background:#fff;color:var(--ink);text-align:left}
+#gzKey:focus{outline:none;border-color:var(--gold);box-shadow:0 0 0 3px rgba(197,154,89,.18)}
+#gzSetRow{display:flex;gap:8px;margin-top:8px}
+#gzSetRow button{padding:8px 14px;border-radius:11px;font:inherit;font-size:13px;font-weight:800;cursor:pointer}
+#gzSave{background:var(--brown);color:#fff;border:0}
+#gzDel{background:transparent;color:var(--muted);border:1px solid var(--line)}
+#gzStat{font-size:12.5px;color:var(--muted);margin-top:7px;min-height:17px;line-height:1.5}
+#gzStat.ok{color:#2e7d4f}
+#gzStat.bad{color:#a8452f}
+#gzHead .gzgear{margin-inline-start:auto;margin-inline-end:10px;color:var(--muted);display:flex;align-items:center}
 .gzthink{opacity:.55;letter-spacing:3px}
 #gzIn{flex:1;padding:11px 13px;border:1px solid var(--line);border-radius:12px;font:inherit;font-size:14px;background:#fff;color:var(--ink)}
 #gzIn:focus{outline:none;border-color:var(--gold);box-shadow:0 0 0 3px rgba(197,154,89,.18)}
@@ -350,7 +363,7 @@ const PRODUCT_TYPES=[
  {id:"bagkg",name:"كيس كيلو"},
  {id:"talqima",name:"كيس تلقيمة"}
 ];
-const APPVER="39";let pinged=false;
+const APPVER="40";let pinged=false;
 let DEVID=(function(){try{let d=localStorage.getItem("ghazala_dev");if(!d){d="dev-"+Math.random().toString(36).slice(2,10);localStorage.setItem("ghazala_dev",d);}return d;}catch(e){return "dev-unknown";}})();
 let db=JSON.parse(localStorage.getItem("ghazala_db")||'{"customers":[]}');
 if(!db.settings)db.settings={prices:{}};
@@ -1058,7 +1071,13 @@ window.addEventListener("online",()=>autoSync());
 
 <button id="gzFab" onclick="gzOpen()" aria-label="مساعد"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.4 8.4 0 0 1-9 8.4 9.6 9.6 0 0 1-2.8-.4L4 21l1.5-4.2A8.4 8.4 0 0 1 3 11.5 8.4 8.4 0 0 1 12 3a8.4 8.4 0 0 1 9 8.5z"/><circle cx="8.5" cy="11.5" r=".9" fill="currentColor" stroke="none"/><circle cx="12" cy="11.5" r=".9" fill="currentColor" stroke="none"/><circle cx="15.5" cy="11.5" r=".9" fill="currentColor" stroke="none"/></svg></button>
 <div id="gzPanel" role="dialog" aria-label="مساعد غزالة">
-  <div id="gzHead"><span>مساعد غزالة</span><button onclick="gzClose()" aria-label="اقفل">✕</button></div>
+  <div id="gzHead"><span>مساعد غزالة</span><button class="gzgear" onclick="gzSetToggle()" aria-label="اعدادات المساعد" title="اعدادات"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.1"/><path d="M19.2 14.6a1.5 1.5 0 0 0 .3 1.7l.1.1a1.9 1.9 0 1 1-2.7 2.7l-.1-.1a1.5 1.5 0 0 0-1.7-.3 1.5 1.5 0 0 0-.9 1.4v.2a1.9 1.9 0 1 1-3.8 0v-.1a1.5 1.5 0 0 0-1-1.4 1.5 1.5 0 0 0-1.7.3l-.1.1a1.9 1.9 0 1 1-2.7-2.7l.1-.1a1.5 1.5 0 0 0 .3-1.7 1.5 1.5 0 0 0-1.4-.9H3.4a1.9 1.9 0 1 1 0-3.8h.1a1.5 1.5 0 0 0 1.4-1 1.5 1.5 0 0 0-.3-1.7l-.1-.1a1.9 1.9 0 1 1 2.7-2.7l.1.1a1.5 1.5 0 0 0 1.7.3h.1a1.5 1.5 0 0 0 .9-1.4V3.4a1.9 1.9 0 1 1 3.8 0v.1a1.5 1.5 0 0 0 .9 1.4 1.5 1.5 0 0 0 1.7-.3l.1-.1a1.9 1.9 0 1 1 2.7 2.7l-.1.1a1.5 1.5 0 0 0-.3 1.7v.1a1.5 1.5 0 0 0 1.4.9h.2a1.9 1.9 0 1 1 0 3.8h-.1a1.5 1.5 0 0 0-1.4.9z"/></svg></button><button onclick="gzClose()" aria-label="اقفل">✕</button></div>
+  <div id="gzSet">
+    <div class="gzsl">مفتاح المساعد من جوجل</div>
+    <input id="gzKey" type="password" dir="ltr" autocomplete="off" spellcheck="false" placeholder="الصق المفتاح هنا">
+    <div id="gzSetRow"><button id="gzSave" onclick="gzKeySave()">احفظ</button><button id="gzDel" onclick="gzKeyRemove()">امسح المفتاح</button></div>
+    <div id="gzStat"></div>
+  </div>
   <div id="gzMsgs"></div>
   <div id="gzRow"><input id="gzIn" placeholder="اسألني عن حساب او قسط..." onkeydown="if(event.key==='Enter')gzAsk()"><button id="gzSend" onclick="gzAsk()">ابعت</button></div>
 </div>
@@ -1521,7 +1540,33 @@ window.GZ_MODEL=(function(){
         return null;
       });
   }
-  return {ask:ask,key:key,_last:last,_pickText:pickText,_nums:nums,_allowed:allowed,_tidy:tidy,SYS:SYS};
+  function setKey(k){ try{ var v=String(k||'').trim(); if(v) localStorage.setItem('gz_ai_key',v); else localStorage.removeItem('gz_ai_key'); }catch(e){} }
+  function clearKey(){ setKey(''); }
+  /* one tiny real call, so he can see for himself whether the key works */
+  function test(){
+    const cfg=window.GZ_AI||{}; const K=key();
+    if(!K) return Promise.resolve('nokey');
+    const ctl=(typeof AbortController!=='undefined')?new AbortController():null;
+    const timer=ctl?setTimeout(function(){ try{ctl.abort();}catch(e){} }, cfg.timeoutMs||12000):null;
+    const body={model:cfg.model||'gemini-3.8-flash',store:false,input:'رد بكلمة واحدة: تمام',generation_config:{max_output_tokens:16}};
+    return fetch(cfg.endpoint,{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':K},body:JSON.stringify(body),signal:ctl?ctl.signal:undefined})
+      .then(function(r){
+        if(timer) clearTimeout(timer);
+        if(r&&r.ok) return r.json().then(function(j){ return pickText(j)?'ok':'unreachable'; }).catch(function(){ return 'unreachable'; });
+        const st=r?r.status:0;
+        return r.json().catch(function(){ return null; }).then(function(j){
+          const msg=JSON.stringify(j||'').toUpperCase();
+          if(st===400||st===403){
+            if(msg.indexOf('API_KEY_INVALID')>=0||msg.indexOf('API KEY NOT VALID')>=0||msg.indexOf('PERMISSION_DENIED')>=0||msg.indexOf('API_KEY')>=0) return 'badkey';
+            return 'unreachable';
+          }
+          if(st===429) return 'quota';
+          return 'unreachable';
+        });
+      })
+      .catch(function(){ if(timer) clearTimeout(timer); return 'unreachable'; });
+  }
+  return {ask:ask,key:key,setKey:setKey,clearKey:clearKey,test:test,_last:last,_pickText:pickText,_nums:nums,_allowed:allowed,_tidy:tidy,SYS:SYS};
 })();
 
 </script>
@@ -1529,11 +1574,45 @@ window.GZ_MODEL=(function(){
 <script>
 (function(){
   var ctx={}, busy=false;
+  var ST={ok:'المفتاح شغال والمساعد فهمان دلوقتي.',
+          badkey:'المفتاح مش صح. اتأكد انك نسخته كله من جوجل.',
+          quota:'المفتاح شغال بس حد الاستخدام خلص دلوقتي. جرّب بعد شوية.',
+          unreachable:'مش عارف أوصل بجوجل دلوقتي. اتأكد من النت وجرّب تاني.',
+          nokey:'مفيش مفتاح. المساعد بيرد بالقواعد بس.'};
   window.gzOpen=function(){document.getElementById('gzPanel').classList.add('open');var i=document.getElementById('gzIn');if(i)i.focus();
     if(!document.getElementById('gzMsgs').childElementCount){gzSay('a','اهلا. اسألني: الباقي على فلان كام؟ مين عليه فلوس؟ مين قسطه بكرة؟ مين متأخر؟');}};
   window.gzClose=function(){document.getElementById('gzPanel').classList.remove('open');};
   function gzSay(who,text){var b=document.createElement('div');b.className='gzm '+(who==='a'?'gzma':'gzme');b.textContent=text;var m=document.getElementById('gzMsgs');m.appendChild(b);m.scrollTop=m.scrollHeight;return b;}
   function gzThinking(){var b=gzSay('a','...');b.classList.add('gzthink');return b;}
+  function gzStat(txt,cls){var e=document.getElementById('gzStat');if(!e)return;e.textContent=txt||'';e.className=cls||'';}
+  window.gzSetToggle=function(){
+    var s=document.getElementById('gzSet');if(!s)return;
+    var open=s.classList.toggle('open');
+    if(open){
+      var k=(window.GZ_MODEL&&window.GZ_MODEL.key)?window.GZ_MODEL.key():'';
+      document.getElementById('gzKey').value=k;
+      document.getElementById('gzDel').style.display=k?'':'none';
+      gzStat(k?'المفتاح متسجل على الموبايل ده.':ST.nokey,'');
+    }
+  };
+  window.gzKeySave=function(){
+    var inp=document.getElementById('gzKey');var v=(inp.value||'').trim();
+    if(!v){ gzStat('الصق المفتاح الاول.','bad'); return; }
+    if(v.length<20||/\s/.test(v)){ gzStat('المفتاح شكله ناقص. اتأكد انك نسخته كله.','bad'); return; }
+    if(!window.GZ_MODEL||!window.GZ_MODEL.setKey){ gzStat(ST.unreachable,'bad'); return; }
+    window.GZ_MODEL.setKey(v);
+    document.getElementById('gzDel').style.display='';
+    gzStat('بجرب المفتاح...','');
+    window.GZ_MODEL.test().then(function(st){
+      gzStat(ST[st]||ST.unreachable, st==='ok'?'ok':(st==='nokey'?'':'bad'));
+    },function(){ gzStat(ST.unreachable,'bad'); });
+  };
+  window.gzKeyRemove=function(){
+    if(window.GZ_MODEL&&window.GZ_MODEL.clearKey) window.GZ_MODEL.clearKey();
+    document.getElementById('gzKey').value='';
+    document.getElementById('gzDel').style.display='none';
+    gzStat('امسح المفتاح من الموبايل ده. المساعد هيرد بالقواعد بس.','');
+  };
   window.gzAsk=function(){
     var inp=document.getElementById('gzIn');var q=(inp.value||'').trim();if(!q||busy)return;inp.value='';
     gzSay('u',q);
@@ -1545,7 +1624,11 @@ window.GZ_MODEL=(function(){
     var tryModel = res && res.intent==='unknown' && !res.noModel && hasKey && !!(window.GZ_MODEL&&window.GZ_MODEL.ask);
     if(!tryModel){ gzSay('a',res.text); return; }
     busy=true; var tip=gzThinking();
-    function done(txt){ if(tip&&tip.parentNode)tip.parentNode.removeChild(tip); busy=false; gzSay('a',txt||res.text); }
+    function done(txt){
+      if(tip&&tip.parentNode)tip.parentNode.removeChild(tip); busy=false;
+      if(txt){ gzSay('a',txt); return; }
+      gzSay('a',(res.intent==='unknown')?'مش عارف أجاوب السؤال ده دلوقتي. جرّب تسألني بطريقة تانية.':res.text);
+    }
     var p=null;
     try{ p=window.GZ_MODEL.ask(q,db); }catch(e){ p=null; }
     if(!p||typeof p.then!=='function'){ done(null); return; }
