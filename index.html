@@ -156,7 +156,7 @@ header{background:transparent;text-shadow:0 1px 6px #000000a6}
 </style>
 </head>
 <body>
-<div id="splash" aria-hidden="true"><div class="spMark"><span class="spBloom"></span><img class="spLogo" src="splash-mark.png" alt=""><span class="spMask"><span class="spBand"></span></span></div></div>
+<div id="splash" aria-hidden="true"><div class="spMark"><span class="spBloom"></span><img class="spLogo" src="splash-mark.png?v=38" alt=""><span class="spMask"><span class="spBand"></span></span></div></div>
 <header id="hdr"></header>
 <main>
  <div id="pageHome">
@@ -333,7 +333,7 @@ const PRODUCT_TYPES=[
  {id:"bagkg",name:"كيس كيلو"},
  {id:"talqima",name:"كيس تلقيمة"}
 ];
-const APPVER="33";let pinged=false;
+const APPVER="34";let pinged=false;
 let DEVID=(function(){try{let d=localStorage.getItem("ghazala_dev");if(!d){d="dev-"+Math.random().toString(36).slice(2,10);localStorage.setItem("ghazala_dev",d);}return d;}catch(e){return "dev-unknown";}})();
 let db=JSON.parse(localStorage.getItem("ghazala_db")||'{"customers":[]}');
 if(!db.settings)db.settings={prices:{}};
