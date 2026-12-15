@@ -1,4 +1,4 @@
-const CACHE='ghazala-v33';const FILES=['./','./index.html','./manifest.webmanifest','./icon.svg','./2-bg-coffee.jpg','./hdr.css','./icon-48.png','./icon-96.png','./icon-192.png','./icon-512.png','./icon-maskable-512.png','./apple-touch-icon-180.png','./splash-logo.jpg','./splash-mask.png'];
+const CACHE='ghazala-v34';const FILES=['./','./index.html','./manifest.webmanifest','./icon.svg','./2-bg-coffee.jpg','./hdr.css','./icon-48.png','./icon-96.png','./icon-192.png','./icon-512.png','./icon-maskable-512.png','./apple-touch-icon-180.png','./splash-logo.jpg','./splash-mask.png'];
 self.addEventListener('install',e=>{self.skipWaiting();e.waitUntil(caches.open(CACHE).then(c=>c.addAll(FILES)))});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
 self.addEventListener('fetch',e=>{
