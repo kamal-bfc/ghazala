@@ -374,7 +374,7 @@ const PRODUCT_TYPES=[
  {id:"bagkg",name:"كيس كيلو"},
  {id:"talqima",name:"كيس تلقيمة"}
 ];
-const APPVER="46";let pinged=false;
+const APPVER="47";let pinged=false;
 let DEVID=(function(){try{let d=localStorage.getItem("ghazala_dev");if(!d){d="dev-"+Math.random().toString(36).slice(2,10);localStorage.setItem("ghazala_dev",d);}return d;}catch(e){return "dev-unknown";}})();
 let db=JSON.parse(localStorage.getItem("ghazala_db")||'{"customers":[]}');
 if(!db.settings)db.settings={prices:{}};
@@ -1416,10 +1416,14 @@ function facts(text, db){
     const row={name:c.name, balance:b0, sold:s0, paid:p0};
     if(next) row.next_due={date:next.due, amount:r2(next.amount), left:r2(next.left)};
     if(items&&items.length){
+      const unpaidTotal=r2(open.reduce((a,i)=>a+Number(i.left||0),0));
       const pl={count:items.length, each:items.slice(0,1).map(i=>r2(i.amount))[0],
                 paid_count:items.filter(i=>i.left<=0.004).length,
                 unpaid_count:open.length,
+                unpaid_total:unpaidTotal,
+                plan_total:r2(items.reduce((a,i)=>a+Number(i.amount||0),0)),
                 items:items.slice(0,MAXITEMS).map(i=>({due:i.due, amount:r2(i.amount), left:r2(i.left)}))};
+      row.remaining_total=unpaidTotal;
       if(items.length>MAXITEMS) pl.capped=true;
       row.plan=pl;
     }
@@ -1485,6 +1489,7 @@ window.GZ_MODEL=(function(){
     'ممنوع تحسب او تجمع او تطرح او تخترع اي رقم. لو الرقم مش موجود في البيانات، قول انك مش متأكد ومتقولش اي رقم.',
     'لو البيانات مش فيها الاجابة، قول بصراحة ان الحاجة دي مش في الحسابات، ومتخترعش عميل ولا مبلغ ولا تاريخ.',
     'لو السؤال عن حاجة محتاجة تفكير في اكتر من عميل، بص على كل العملاء في البيانات قبل ما ترد.',
+    'انقل الارقام زي ما هي بالظبط زي ما مكتوبة في البيانات، ومتحسبش ارقام جديدة بنفسك خالص.',
     'لو السؤال مش عن حسابات العملاء والاقساط، قول باختصار انك بتساعد في الحسابات بس.',
     'انت بتقرا بس: عمرك ما تقول انك ضفت او عدلت او مسحت حاجة.',
     'اكتب نص عادي بس، من غير رموز ولا ماركداون ولا قوايم.'
@@ -1598,6 +1603,7 @@ window.GZ_MODEL=(function(){
         if(timer) clearTimeout(timer);
         if(!j) return null;
         try{ const c=(j.candidates||[])[0]; last.finish=(c&&c.finishReason)||''; }catch(e){}
+        if(last.finish==='MAX_TOKENS'||last.finish==='LENGTH'){ last.reason='cut'; return null; }
         const raw=pickText(j);
         if(!raw){ last.reason='empty'; return null; }
         const ok=allowed(facts); const bad=nums(raw).filter(n=>!ok.has(String(Number(n))));
@@ -1627,6 +1633,7 @@ window.GZ_MODEL=(function(){
         if(timer) clearTimeout(timer);
         if(r&&r.ok) return r.json().then(function(j){
           try{ const c=(j.candidates||[])[0]; last.finish=(c&&c.finishReason)||''; }catch(e){}
+          if(last.finish==='MAX_TOKENS'||last.finish==='LENGTH') return 'cut';
           return pickText(j)?'ok':'empty';
         }).catch(function(){ return 'unreachable'; });
         const st=r?r.status:0;
@@ -1659,6 +1666,7 @@ window.GZ_MODEL=(function(){
           nomodel:'المفتاح مقبول بس الموديل مش متاح للحساب ده. قوللي وأنا اظبطه.',
           rejected:'جوجل رفض الطلب. جرّب تاني بعد شوية.',
           empty:'جوجل رد بس من غير كلام. جرّب تاني، ولو اتكرر قوللي.',
+          cut:'الرد اتقطع في النص. جرّب تسأل تاني.',
           nokey:'مفيش مفتاح. المساعد بيرد بالقواعد بس.'};
   window.gzOpen=function(){document.getElementById('gzPanel').classList.add('open');var i=document.getElementById('gzIn');if(i)i.focus();
     if(!document.getElementById('gzMsgs').childElementCount){gzSay('a','اهلا. اسألني: الباقي على فلان كام؟ مين عليه فلوس؟ مين قسطه بكرة؟ مين متأخر؟');}};
