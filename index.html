@@ -153,6 +153,20 @@ header{background:transparent;text-shadow:0 1px 6px #000000a6}
 @keyframes spBloom{0%{opacity:0}45%{opacity:.85}100%{opacity:0}}
 @keyframes spOut{to{opacity:0;visibility:hidden}}
 @media (prefers-reduced-motion: reduce){#splash{animation:spOut .35s ease .45s both}.spMark,.spLogo{animation:none}.spBand,.spBloom{display:none}}
+
+/* مساعد غزالة */
+#gzFab{position:fixed;bottom:16px;left:16px;z-index:9000;width:52px;height:52px;border-radius:50%;border:0;background:#8a5a2b;color:#fff;font-size:24px;box-shadow:0 6px 18px rgba(0,0,0,.28);cursor:pointer}
+#gzPanel{position:fixed;inset:auto 8px 8px 8px;bottom:78px;max-height:70vh;z-index:9001;background:#fffdf7;border:1px solid #e2d5bd;border-radius:16px;box-shadow:0 12px 34px rgba(0,0,0,.25);display:none;flex-direction:column;overflow:hidden;direction:rtl}
+#gzPanel.open{display:flex}
+#gzHead{display:flex;align-items:center;justify-content:space-between;padding:10px 12px;background:#8a5a2b;color:#fff;font-weight:700}
+#gzHead button{background:transparent;border:0;color:#fff;font-size:20px;cursor:pointer}
+#gzMsgs{flex:1;overflow-y:auto;padding:10px;display:flex;flex-direction:column;gap:8px}
+.gzm{max-width:85%;padding:9px 12px;border-radius:14px;font-size:14px;line-height:1.6;white-space:pre-wrap}
+.gzme{align-self:flex-start;background:#f1e6d2;color:#3a2a1a}
+.gzma{align-self:flex-end;background:#8a5a2b;color:#fff}
+#gzRow{display:flex;gap:8px;padding:8px;border-top:1px solid #eee2cc;background:#fffdf7}
+#gzIn{flex:1;padding:10px 12px;border:1px solid #ddd0b8;border-radius:12px;font:inherit;font-size:14px}
+#gzSend{padding:10px 16px;border:0;border-radius:12px;background:#8a5a2b;color:#fff;font:inherit;font-size:14px;cursor:pointer}
 </style>
 </head>
 <body>
@@ -333,7 +347,7 @@ const PRODUCT_TYPES=[
  {id:"bagkg",name:"كيس كيلو"},
  {id:"talqima",name:"كيس تلقيمة"}
 ];
-const APPVER="34";let pinged=false;
+const APPVER="35";let pinged=false;
 let DEVID=(function(){try{let d=localStorage.getItem("ghazala_dev");if(!d){d="dev-"+Math.random().toString(36).slice(2,10);localStorage.setItem("ghazala_dev",d);}return d;}catch(e){return "dev-unknown";}})();
 let db=JSON.parse(localStorage.getItem("ghazala_db")||'{"customers":[]}');
 if(!db.settings)db.settings={prices:{}};
@@ -1036,6 +1050,316 @@ window.addEventListener("online",()=>autoSync());
  setTimeout(kill,3100);
  window.addEventListener("pointerdown",kill,{passive:true,once:true});
  window.addEventListener("keydown",kill,{once:true});
+})();
+</script>
+
+<button id="gzFab" onclick="gzOpen()" aria-label="مساعد">💬</button>
+<div id="gzPanel" role="dialog" aria-label="مساعد غزالة">
+  <div id="gzHead"><span>مساعد غزالة</span><button onclick="gzClose()" aria-label="اقفل">✕</button></div>
+  <div id="gzMsgs"></div>
+  <div id="gzRow"><input id="gzIn" placeholder="اسألني عن حساب او قسط..." onkeydown="if(event.key==='Enter')gzAsk()"><button id="gzSend" onclick="gzAsk()">ابعت</button></div>
+</div>
+<script>
+/* Ghazala assistant (rules, on-device) */
+(function(){
+/* Ghazala rules assistant - core engine (no model, runs on the phone) */
+
+  const AR_DIAC = /[\u064B-\u0652\u0670\u0640]/g;      // tashkeel + tatweel
+  const AR_DIGITS = {'٠':'0','١':'1','٢':'2','٣':'3','٤':'4','٥':'5','٦':'6','٧':'7','٨':'8','٩':'9'};
+  function norm(s){
+    if(s==null) return '';
+    s = String(s).toLowerCase();
+    s = s.replace(AR_DIAC,'');
+    s = s.replace(/[٠-٩]/g, d=>AR_DIGITS[d]||d);
+    s = s.replace(/[إأآٱ]/g,'ا').replace(/ى/g,'ي').replace(/ؤ/g,'و').replace(/ئ/g,'ي');
+    s = s.replace(/ة/g,'ه');
+    s = s.replace(/[^\w\u0621-\u064A0-9\s]/g,' ');
+    s = s.replace(/\s+/g,' ').trim();
+    return s;
+  }
+  // collapse doubled letters and drop the letters people drop when typing fast
+  function loose(s){
+    return norm(s).replace(/([a-zA-Z])\1+/g,'$1');
+  }
+  const PHRASES = [[/قد\s*ايه/g,'كام']];
+  const WORDS = {
+    'فلوس':'فلوس','قروش':'فلوس','دراهم':'فلوس','مبلغ':'فلوس','مبالغ':'فلوس','كاش':'فلوس',
+    'عليه':'مديون','عليها':'مديون','عليهم':'مديون','مديون':'مديون','مديونه':'مديون','مديونين':'مديون','دين':'مديون','ديون':'مديون',
+    'الباقي':'باقي','باقي':'باقي','فاضل':'باقي','الفاضل':'باقي','متبقي':'باقي','المتبقي':'باقي','باقي':'باقي',
+    'حساب':'حساب','حسابه':'حساب','حسابها':'حساب','حسابات':'حساب',
+    'دفع':'دفع','دفعت':'دفع','مدفوع':'دفع','سدد':'دفع','سداد':'دفع','حول':'دفع','حولت':'دفع','دفعه':'دفع','دفعه':'دفع',
+    'قسط':'قسط','اقساط':'قسط','تقسيط':'قسط','الاقساط':'قسط','اقساطه':'قسط',
+    'بكره':'بكره','بكره':'بكره','غدا':'بكره',
+    'النهارده':'النهارده','النهارده':'النهارده','اليوم':'النهارده',
+    'امبارح':'امبارح','امس':'امبارح',
+    'متاخر':'متاخر','متأخر':'متاخر','متاخره':'متاخر','متأخره':'متاخر','متاخرين':'متاخر','متأخرين':'متاخر','اتاخر':'متاخر',
+    'عملاء':'عملاء','عميل':'عملاء','زباين':'عملاء','زبون':'عملاء','زبائن':'عملاء','ناس':'عملاء',
+    'كام':'كام','بكم':'كام',
+    'مين':'مين','منو':'مين','مينو':'مين',
+    'فين':'فين','وين':'فين',
+    'عايز':'عايز','عاوز':'عايز','محتاج':'عايز','ممكن':'عايز',
+    'قولي':'قولي','قوللي':'قولي','وريني':'قولي','ورني':'قولي',
+    'اجمالي':'اجمالي','مجموع':'اجمالي','توتال':'اجمالي','كلهم':'اجمالي','الكل':'اجمالي',
+    'اخر':'اخر','آخر':'اخر',
+    'امتي':'امتي','متي':'امتي','ايمتي':'امتي',
+    'ميعاد':'ميعاد','معاد':'ميعاد','لاحق':'متاخر','دفعات':'دفع','قسطها':'قسط','اقساطها':'قسط','الاوامر':'اوامر','ميين':'مين','ميينو':'مين','سددت':'دفع','مديونلي':'مديون','ملحقش':'متاخر','خده':'دفع','خدت':'دفع','ساعدني':'مساعده','بعضه':'اجمالي','دافع':'دفع','بره':'بره','المساعده':'مساعده','مساعدة':'مساعده','عدد':'عدد',
+    'ليه':'ليا','ليه':'ليا','ليّا':'ليا','بتاعي':'ليا',
+    'فلوسي':'فلوس','قروشي':'فلوس','حسابي':'فلوس',
+    'دفعوا':'دفع','دفعو':'دفع','سددوا':'دفع','حاسب':'دفع','حاسبني':'دفع',
+    'متأخرين':'متاخر','متأخره':'متاخر','متأخر':'متاخر',
+    'العملاء':'عملاء','زبيون':'عملاء','الزباين':'عملاء',
+    'بكره':'بكره','بكره':'بكره','غداً':'بكره',
+    'النهارده':'النهارده','النهارده':'النهارده',
+    'اجمالي':'اجمالي','الاجمالي':'اجمالي','الكل':'اجمالي','كل':'كل',
+    'متبقي':'باقي','الباقي':'باقي',
+    'اقساطي':'قسط','قسطي':'قسط','الاقساط':'قسط',
+    'ميعادي':'ميعاد','ميعاده':'ميعاد',
+    'علي':'علي','ليه':'ليا'
+  };
+  function syn(s){
+    let t = ' ' + loose(s) + ' ';
+    for(const [re,to] of PHRASES) t = t.replace(re,to);
+    const out = t.split(/\s+/).filter(Boolean).map(w=>{
+      if(WORDS[w]) return WORDS[w];
+      const bare = w.replace(/^ال/,'');
+      if(WORDS[bare]) return WORDS[bare];
+      const b2 = bare.replace(/^[ولبف]/,'');
+      if(WORDS[b2]) return WORDS[b2];
+      return w;
+    });
+    return out.join(' ');
+  }
+  function tokens(s){ return syn(s).split(' ').filter(Boolean); }
+
+  function lev(a,b){
+    a=a||'';b=b||'';
+    const m=a.length,n=b.length;
+    if(!m)return n; if(!n)return m;
+    let prev=new Array(n+1); for(let j=0;j<=n;j++)prev[j]=j;
+    for(let i=1;i<=m;i++){
+      let cur=[i];
+      for(let j=1;j<=n;j++){
+        cur[j]=Math.min(prev[j]+1,cur[j-1]+1,prev[j-1]+(a[i-1]===b[j-1]?0:1));
+      }
+      prev=cur;
+    }
+    return prev[n];
+  }
+  // find the customer whose name best matches the question
+  function strip(t){ return t.replace(/^ال/,''); }
+  function matchCustomer(q, customers){
+    const qt = tokens(q).filter(t=>t.length>1).map(t=>strip(t).replace(/^[ولبف]/,''));
+    let best=null; const cands=[];
+    for(const c of customers){
+      const nt = tokens(c.name).map(strip);
+      if(!nt.length) continue;
+      let hit=0, exact=0;
+      for(const part of nt){
+        let s=0;
+        for(const t of qt){
+          if(t===part) s=Math.max(s,1);
+          else if(t.length>2 && part.indexOf(t)===0) s=Math.max(s,.85);
+          else if(part.length>2 && t.indexOf(part)===0) s=Math.max(s,.85);
+          else if(t.length>3 && lev(t,part)<=1) s=Math.max(s,.75);
+          else if(t.length>4 && lev(t,part)<=2) s=Math.max(s,.55);
+        }
+        if(s>0) hit++;
+        if(s>=1) exact++;
+      }
+      if(!hit) continue;
+      let score = (hit/nt.length)*0.6 + (exact?0.4:0.15);
+      if(nt.length>1 && hit===1 && !exact) score -= 0.05;
+      cands.push({c,score});
+      if(!best || score>best.score) best={c,score};
+    }
+    cands.sort((x,y)=>y.score-x.score);
+    const strong = cands.filter(x=>x.score>=0.6);
+    if(!strong.length) return null;
+    if(strong.length>1 && strong[1].score>=strong[0].score-0.08) return {c:strong[0].c, score:strong[0].score, ambiguous:true};
+    return strong[0];
+  }
+  
+
+
+const E={norm:norm,loose:loose,syn:syn,tokens:tokens,lev:lev,matchCustomer:matchCustomer,strip:strip};
+/* Ghazala rules assistant - intents + answers over the local ledger */
+
+
+function money(n){ return (Math.round(Number(n)*100)/100).toLocaleString('en-US') + ' ج.م'; }
+function todayStr(){ const d=new Date(); return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-'); }
+function tomorrowStr(){ const d=new Date(Date.now()+86400000); return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-'); }
+function invSum(c){ return (c.transactions||[]).filter(t=>t.type==='invoice').reduce((s,t)=>s+(Number(t.total)||0),0); }
+function paySum(c){ return (c.transactions||[]).filter(t=>t.type==='payment').reduce((s,t)=>s+(Number(t.amount)||0),0); }
+function balance(c){ return Math.round((invSum(c)-paySum(c))*100)/100; }
+function planItems(c){
+  if(!c.plan||!Array.isArray(c.plan.items)) return null;
+  let pool = Math.max(0, paySum(c) - (Number(c.plan.paidBefore)||0));
+  return c.plan.items.map(i=>{ const cover=Math.min(pool,i.amount); pool-=cover; return {due:i.due, amount:i.amount, left:Math.round((i.amount-cover)*100)/100}; });
+}
+function openItems(c){ const it=planItems(c); return it? it.filter(i=>i.left>0.004) : []; }
+function fmtDate(d){ const [y,m,dd]=String(d).split('-'); return dd+'/'+m; }
+
+const INTENTS = [
+  {id:'help', any:['مساعده','مساعدة','اوامر','بتفهم','بتعرف']},
+  {id:'count', all:['كام','عملاء'], none:['ليا','عند']},
+  {id:'count2', all2:['عدد','عملاء']},
+  {id:'total', any:['اجمالي','كام ليا','باقي كله','كل الباقي','مجموع','توتال','بره']},
+  {id:'total2', all2:['فين','فلوس']},
+  {id:'who_owes', all:['مين'], any:['مديون','باقي','فلوس'], none:['بكره','متاخر','النهارده']},
+  {id:'who_owes2', all:['عملاء'], any:['مديون','باقي','فلوس'], none:['كام','بكره','النهارده']},
+  {id:'due_tomorrow', all:['بكره'], any:['قسط','مين','عليه','عليهم','دفع','اقساط']},
+  {id:'due_today', all:['النهارده'], any:['قسط','مين','عليه','عليهم','دفع','اقساط']},
+  {id:'overdue', any:['متاخر','مدفعوش','دفعش','لحق','اتاخر']},
+  {id:'overdue2', all2:['مش','دفع']},
+  {id:'last_payment', all:['اخر','دفع']},
+  {id:'paid', any:['دفع','مدفوع','سدد']},
+  {id:'next_due', any:['امتي','ميعاد','معاد','قسط']},
+  {id:'balance', any:['باقي','مديون','حساب','فلوس']},
+];
+function has(t,w){ return (' '+t+' ').indexOf(' '+w+' ')>=0; }
+function matchIntent(it,t){
+  if(it.all2){ if(!it.all2.every(w=>has(t,w))) return false; }
+  if(it.all && !it.all.every(w=>has(t,w))) return false;
+  if(it.any && !it.any.some(w=>has(t,w))) return false;
+  if(it.none && it.none.some(w=>has(t,w))) return false;
+  return true;
+}
+
+function answer(text, db, ctx){
+  ctx = ctx||{};
+  const t = E.syn(text);
+  const customers = (db&&db.customers)||[];
+  const rawT = E.loose(text);
+  if(/(^|\s)(امسح|احذف|ضيف|اضف)(\s|$)/.test(rawT))
+    return {intent:'unknown', text:'انا بقرا الحسابات بس، مش بمسح ولا بضيف. الاضافة والحذف من الشاشات نفسها.', ctx};
+  const norm = E.loose(text);
+
+  // continuation: "وكمان" / "وأخوه" / "وهو" -> same question about the remembered customer
+  const isFollow = /^(و)?(كمان|تاني|ايوه|طب|وهو|وهي|بعد كده|زياده)$/.test(t.trim());
+  if(isFollow && ctx.lastCustomer){
+    const c = customers.find(x=>x.id===ctx.lastCustomer);
+    if(c) return balAnswer(c, ctx, true);
+  }
+
+  for(const it of INTENTS){
+    if(!matchIntent(it,t)) continue;
+    const id = it.id.replace(/[0-9]+$/,'');
+    switch(id){
+      case 'help': return {intent:'help', text:'اسألني عن الباقي على عميل، مين عليه فلوس، مين قسطه بكرة، مين متأخر، أو قول اسم العميل وباقي عليه كام.', ctx};
+      case 'count': {
+        const owing = customers.filter(c=>balance(c)>0.004);
+        return {intent:'count', text:'عندك '+customers.length+' عميل، منهم '+owing.length+' عليهم باقي.', ctx};
+      }
+      case 'total': {
+        const sum = customers.reduce((s,c)=>s+Math.max(0,balance(c)),0);
+        const n = customers.filter(c=>balance(c)>0.004).length;
+        return {intent:'total', text:'الباقي على العملاء كلهم '+money(sum)+' على '+n+' عميل.', ctx};
+      }
+      case 'who_owes': {
+        const list = customers.filter(c=>balance(c)>0.004).sort((a,b)=>balance(b)-balance(a));
+        if(!list.length) return {intent:'who_owes', text:'مفيش حد عليه باقي.', ctx};
+        const top = list.slice(0,5).map(c=>c.name+' '+money(balance(c)));
+        return {intent:'who_owes', text:(list.length>5?('اكتر '+5+' عليهم باقي: '):'اللي عليهم باقي: ')+top.join(' · '), ctx};
+      }
+      case 'due_tomorrow': case 'due_today': {
+        const day = it.id==='due_tomorrow'? tomorrowStr() : todayStr();
+        const rows=[];
+        for(const c of customers) for(const i of openItems(c)) if(i.due===day) rows.push(c.name+' '+money(i.left));
+        if(!rows.length) return {intent:it.id, text:(it.id==='due_tomorrow'?'مفيش اقساط بكرة.':'مفيش اقساط النهارده.'), ctx};
+        return {intent:it.id, text:(it.id==='due_tomorrow'?'بكرة: ':'النهارده: ')+rows.join(' · '), ctx};
+      }
+      case 'overdue': {
+        const rows=[];
+        const td = todayStr();
+        for(const c of customers) for(const i of openItems(c)) if(i.due<td) rows.push(c.name+' '+money(i.left)+' ('+fmtDate(i.due)+')');
+        if(!rows.length) return {intent:'overdue', text:'مفيش حد متأخر.', ctx};
+        return {intent:'overdue', text:'متأخر: '+rows.slice(0,6).join(' · '), ctx};
+      }
+      case 'last_payment': {
+        const m = pick(text, customers, ctx);
+        const list = m? [m.c] : customers;
+        let best=null;
+        for(const c of list){
+          const ps=(c.transactions||[]).filter(x=>x.type==='payment').sort((a,b)=>new Date(b.date)-new Date(a.date));
+          if(ps.length && (!best || new Date(ps[0].date)>new Date(best.p.date))) best={c,p:ps[0]};
+        }
+        if(!best) return {intent:'last_payment', text:'مفيش دفعات مسجلة.', ctx};
+        return {intent:'last_payment', text:'اخر دفعة من '+best.c.name+': '+money(best.p.amount)+' يوم '+fmtDate(best.p.date.slice(0,10))+'.', ctx:Object.assign({},ctx,{lastCustomer:best.c.id})};
+      }
+      case 'paid': {
+        const m = pick(text, customers, ctx);
+        if(!m) return needName('paid', customers, ctx, 'مين اللي دفعتله كام؟');
+        return {intent:'paid', text:m.c.name+' دفع '+money(paySum(m.c))+' من اصل '+money(invSum(m.c))+'.', ctx:Object.assign({},ctx,{lastCustomer:m.c.id})};
+      }
+      case 'next_due': {
+        const m = pick(text, customers, ctx);
+        if(!m) return needName('next_due', customers, ctx, 'قسط مين؟');
+        const it = openItems(m.c);
+        if(!it.length) return {intent:'next_due', text:m.c.name+' مفيش عليه اقساط مفتوحة.', ctx:Object.assign({},ctx,{lastCustomer:m.c.id})};
+        const next = it.slice().sort((a,b)=>a.due<b.due?-1:1)[0];
+        return {intent:'next_due', text:'قسط '+m.c.name+' الجاي '+money(next.left)+' يوم '+fmtDate(next.due)+'.', ctx:Object.assign({},ctx,{lastCustomer:m.c.id})};
+      }
+      case 'balance': {
+        const m = pick(text, customers, ctx);
+        if(!m) return needName('balance', customers, ctx, 'باقي على مين؟');
+        return balAnswer(m.c, ctx, false);
+      }
+    }
+  }
+  // no intent: maybe just a name
+  const m = E.matchCustomer(text, customers);
+  if(m && !m.ambiguous) return balAnswer(m.c, ctx, false);
+  return {intent:'unknown', text:'مش فاهمه. ممكن تسألني: الباقي على فلان كام؟ مين عليه فلوس؟ مين قسطه بكرة؟ مين متأخر؟', ctx};
+}
+function balAnswer(c, ctx, follow){
+  const b = balance(c);
+  const it = openItems(c);
+  const next = it.length? it.slice().sort((a,b2)=>a.due<b2.due?-1:1)[0] : null;
+  let s = (follow?'وكمان: ':'') + c.name + (b>0.004? (' عليه '+money(b)) : ' مفيش عليه باقي');
+  if(next) s += ' · اقرب قسط '+money(next.left)+' يوم '+fmtDate(next.due);
+  return {intent:'balance', text:s+'.', ctx:Object.assign({},ctx,{lastCustomer:c.id})};
+}
+const STOP = new Set(['باقي','مديون','فلوس','حساب','دفع','قسط','بكره','النهارده','متاخر','عملاء','كام','مين','فين','اجمالي','اخر','امتي','ميعاد','مساعده','عدد','ليا','عند','مش','علي','عليهم','عليه','من','في','وهو','وهي','كمان','تاني','انا','انت','هو','هي','اللي','الي','كلها','كله','بره','عليا','ليه','اد','ايه','قد','يا','لو','ولا','بقى','لسه','ساعدني','دفعش','مدفعوش','لحق','اتاخر','سدد','مبلغ','متبقي','فاضل','بتاع','بتاعت','عايز','اعرف','اقولك','قولي','وريني','ممكن','محتاج','بتعرف','تعمل','بتفهم','اوامر','ازاي','اضيف','عميل','جديد','اسمه','واحد']);
+function hasUnknownName(text){
+  return E.tokens(text).some(t=>t.length>=3 && !STOP.has(t) && !/^[0-9]+$/.test(t));
+}
+function pick(text, customers, ctx){
+  const m = E.matchCustomer(text, customers);
+  if(m && m.ambiguous) return null;
+  if(m) return m;
+  if(hasUnknownName(text)) return null;
+  if(ctx && ctx.lastCustomer){
+    const c = customers.find(x=>x.id===ctx.lastCustomer);
+    if(c) return {c, score:1};
+  }
+  return null;
+}
+function needName(intent, customers, ctx, q){
+  const names = customers.slice(0,4).map(c=>c.name).join(' · ');
+  return {intent:intent+'_need_name', text:q+(names?(' عندك: '+names):''), ctx};
+}
+
+
+window.GZ_ASSIST={answer:answer};
+})();
+
+</script>
+
+<script>
+(function(){
+  var ctx={};
+  window.gzOpen=function(){document.getElementById('gzPanel').classList.add('open');var i=document.getElementById('gzIn');if(i)i.focus();
+    if(!document.getElementById('gzMsgs').childElementCount){gzSay('a','اهلا. اسألني: الباقي على فلان كام؟ مين عليه فلوس؟ مين قسطه بكرة؟ مين متأخر؟');}};
+  window.gzClose=function(){document.getElementById('gzPanel').classList.remove('open');};
+  function gzSay(who,text){var b=document.createElement('div');b.className='gzm '+(who==='a'?'gzma':'gzme');b.textContent=text;var m=document.getElementById('gzMsgs');m.appendChild(b);m.scrollTop=m.scrollHeight;}
+  window.gzAsk=function(){
+    var inp=document.getElementById('gzIn');var q=(inp.value||'').trim();if(!q)return;inp.value='';
+    gzSay('u',q);
+    var res;
+    try{ res=window.GZ_ASSIST.answer(q,db,ctx); }catch(e){ res={text:'حصلت مشكلة وانا بقرا السؤال.'}; }
+    ctx=res.ctx||ctx;
+    gzSay('a',res.text);
+  };
 })();
 </script>
 </body>
