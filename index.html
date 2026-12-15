@@ -179,6 +179,12 @@ header{background:transparent;text-shadow:0 1px 6px #000000a6}
 #gzStat.ok{color:#2e7d4f}
 #gzStat.bad{color:#a8452f}
 #gzHead .gzgear{margin-inline-start:auto;margin-inline-end:10px;color:var(--muted);display:flex;align-items:center}
+#gzInst{display:none;align-items:center;gap:9px;padding:9px 12px;background:#fdf6ea;border-bottom:1.5px solid var(--gold);color:var(--brown);font-size:13.5px;font-weight:700;direction:rtl}
+#gzInst.on{display:flex}
+#gzInstTxt{flex:1;line-height:1.45}
+#gzInstGo{background:var(--brown);color:#fff;border:0;border-radius:999px;padding:8px 18px;font:inherit;font-weight:800;font-size:13px;cursor:pointer;white-space:nowrap}
+#gzInstGo:active{transform:scale(.97)}
+#gzInstX{background:none;border:0;color:var(--muted);font-size:16px;line-height:1;padding:2px 3px;cursor:pointer}
 .gzthink{opacity:.55;letter-spacing:3px}
 #gzIn{flex:1;padding:11px 13px;border:1px solid var(--line);border-radius:12px;font:inherit;font-size:14px;background:#fff;color:var(--ink)}
 #gzIn:focus{outline:none;border-color:var(--gold);box-shadow:0 0 0 3px rgba(197,154,89,.18)}
@@ -186,6 +192,11 @@ header{background:transparent;text-shadow:0 1px 6px #000000a6}
 </style>
 </head>
 <body>
+<div id="gzInst" role="region" aria-label="تثبيت التطبيق">
+  <span id="gzInstTxt">ثبّت غزالة على الموبايل عشان تفتحها بضغطة.</span>
+  <button id="gzInstGo" onclick="gzInstallTap()">ثبّت</button>
+  <button id="gzInstX" onclick="gzInstallHide()" aria-label="اقفل">✕</button>
+</div>
 <div id="splash" aria-hidden="true"><div class="spMark"><span class="spBloom"></span><img class="spLogo" src="splash-mark.png?v=38" alt=""><span class="spMask"><span class="spBand"></span></span></div></div>
 <header id="hdr"></header>
 <main>
@@ -363,7 +374,7 @@ const PRODUCT_TYPES=[
  {id:"bagkg",name:"كيس كيلو"},
  {id:"talqima",name:"كيس تلقيمة"}
 ];
-const APPVER="40";let pinged=false;
+const APPVER="41";let pinged=false;
 let DEVID=(function(){try{let d=localStorage.getItem("ghazala_dev");if(!d){d="dev-"+Math.random().toString(36).slice(2,10);localStorage.setItem("ghazala_dev",d);}return d;}catch(e){return "dev-unknown";}})();
 let db=JSON.parse(localStorage.getItem("ghazala_db")||'{"customers":[]}');
 if(!db.settings)db.settings={prices:{}};
@@ -1636,5 +1647,47 @@ window.GZ_MODEL=(function(){
   };
 })();
 </script>
+<script>
+/* شريط تثبيت التطبيق */
+(function(){
+  var HIDE_KEY='gz_install_hide_until', GONE_KEY='gz_install_done';
+  function banner(){ return document.getElementById('gzInst'); }
+  function standalone(){
+    try{
+      if(window.matchMedia&&window.matchMedia('(display-mode: standalone)').matches) return true;
+      if(window.navigator.standalone===true) return true;
+    }catch(e){}
+    return false;
+  }
+  function stored(k){ try{ return localStorage.getItem(k); }catch(e){ return null; } }
+  function put(k,v){ try{ localStorage.setItem(k,v); }catch(e){} }
+  function suppressed(){
+    if(stored(GONE_KEY)) return true;
+    var t=parseInt(stored(HIDE_KEY)||'0',10);
+    return t>Date.now();
+  }
+  function hasPrompt(){ try{ return typeof deferredPrompt!=='undefined' && !!deferredPrompt; }catch(e){ return false; } }
+  function canInstall(){ return hasPrompt() || /Android/i.test(navigator.userAgent||''); }
+  function hide(){ var b=banner(); if(b) b.classList.remove('on'); }
+  function show(){
+    var b=banner(); if(!b) return;
+    if(standalone()||suppressed()||!canInstall()){ hide(); return; }
+    b.classList.add('on');
+  }
+  window.gzInstallHide=function(){
+    hide();
+    put(HIDE_KEY, String(Date.now()+30*24*60*60*1000));   /* 30 يوم */
+  };
+  window.gzInstallTap=function(){
+    if(standalone()){ hide(); return; }
+    if(hasPrompt()){ try{ installApp(); }catch(e){} hide(); return; }
+    var t=document.getElementById('gzInstTxt');
+    if(t) t.textContent='من قايمة كروم (⋮) اختار «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية».';
+  };
+  window.addEventListener('appinstalled',function(){ hide(); put(GONE_KEY,'1'); });
+  if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',function(){ setTimeout(show,900); });
+  else setTimeout(show,900);
+})();
+</script>
 </body>
-</html>
+  </html>
