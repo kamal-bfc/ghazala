@@ -44,3 +44,27 @@ rgba=Image.new('RGBA',(mw,mh),(255,255,255,255)); rgba.putalpha(mm)
 rgba.quantize(colors=64,method=Image.FASTOCTREE).save('splash-mask.png',optimize=True)
 for f in ('icon-192.png','icon-512.png','icon-maskable-512.png','apple-touch-icon-180.png','splash-logo.jpg','splash-mask.png'):
     print(f, Image.open(f).size, os.path.getsize(f))
+# --- bold small-size variant for 48 and 96 px (thicker strokes, deeper gold) ---
+from PIL import ImageFilter
+mmask = m.crop((0,0,m.size[0],cut))
+mmv = np.asarray(mmask).astype(np.float32)/255.0
+sel = mmv>0.85
+goldrgb = np.asarray(mark).astype(np.float32)[sel].mean(axis=0)
+deep = (goldrgb*0.80).astype(np.float32)
+mb = mmask
+for _ in range(2): mb = mb.filter(ImageFilter.MaxFilter(3))
+mb = mb.filter(ImageFilter.GaussianBlur(0.6))
+def compose_bold(size,fill):
+    w,h=mark.size; t=int(size*fill); sc=min(t/w,t/h)
+    nw,nh=max(1,int(w*sc)),max(1,int(h*sc))
+    a2=np.asarray(mb.resize((nw,nh),Image.LANCZOS)).astype(np.float32)/255.0
+    a2=np.clip(a2*1.12,0,1)[...,None]
+    cream=np.array(CREAM,dtype=np.float32)
+    img=np.clip(cream*(1-a2)+deep*a2,0,255).astype(np.uint8)
+    c=Image.new('RGB',(size,size),CREAM)
+    c.paste(Image.fromarray(img),((size-nw)//2,(size-nh)//2))
+    return c
+compose_bold(96,0.86).save('icon-96.png',optimize=True)
+compose_bold(48,0.88).save('icon-48.png',optimize=True)
+for f in ('icon-96.png','icon-48.png'):
+    print(f, Image.open(f).size, os.path.getsize(f))
