@@ -155,18 +155,20 @@ header{background:transparent;text-shadow:0 1px 6px #000000a6}
 @media (prefers-reduced-motion: reduce){#splash{animation:spOut .35s ease .45s both}.spMark,.spLogo{animation:none}.spBand,.spBloom{display:none}}
 
 /* مساعد غزالة */
-#gzFab{position:fixed;bottom:16px;left:16px;z-index:9000;width:52px;height:52px;border-radius:50%;border:0;background:#8a5a2b;color:#fff;font-size:24px;box-shadow:0 6px 18px rgba(0,0,0,.28);cursor:pointer}
-#gzPanel{position:fixed;inset:auto 8px 8px 8px;bottom:78px;max-height:70vh;z-index:9001;background:#fffdf7;border:1px solid #e2d5bd;border-radius:16px;box-shadow:0 12px 34px rgba(0,0,0,.25);display:none;flex-direction:column;overflow:hidden;direction:rtl}
+#gzFab{position:fixed;left:14px;bottom:calc(76px + env(safe-area-inset-bottom));z-index:9000;width:54px;height:54px;border-radius:50%;border:1.5px solid var(--gold);background:var(--brown);color:#e8c98d;font-size:23px;line-height:1;display:flex;align-items:center;justify-content:center;box-shadow:0 6px 16px rgba(56,37,30,.28);cursor:pointer;padding:0}
+#gzFab:active{transform:scale(.96)}
+#gzPanel{position:fixed;left:8px;right:8px;bottom:calc(74px + env(safe-area-inset-bottom));max-height:min(66vh,540px);z-index:9001;background:#fff;border:1.5px solid var(--gold);border-radius:16px;box-shadow:0 14px 34px rgba(56,37,30,.22);display:none;flex-direction:column;overflow:hidden;direction:rtl;font-family:inherit}
 #gzPanel.open{display:flex}
-#gzHead{display:flex;align-items:center;justify-content:space-between;padding:10px 12px;background:#8a5a2b;color:#fff;font-weight:700}
-#gzHead button{background:transparent;border:0;color:#fff;font-size:20px;cursor:pointer}
-#gzMsgs{flex:1;overflow-y:auto;padding:10px;display:flex;flex-direction:column;gap:8px}
-.gzm{max-width:85%;padding:9px 12px;border-radius:14px;font-size:14px;line-height:1.6;white-space:pre-wrap}
-.gzme{align-self:flex-start;background:#f1e6d2;color:#3a2a1a}
-.gzma{align-self:flex-end;background:#8a5a2b;color:#fff}
-#gzRow{display:flex;gap:8px;padding:8px;border-top:1px solid #eee2cc;background:#fffdf7}
-#gzIn{flex:1;padding:10px 12px;border:1px solid #ddd0b8;border-radius:12px;font:inherit;font-size:14px}
-#gzSend{padding:10px 16px;border:0;border-radius:12px;background:#8a5a2b;color:#fff;font:inherit;font-size:14px;cursor:pointer}
+#gzHead{display:flex;align-items:center;justify-content:space-between;padding:11px 14px;background:#f9f7f2;border-bottom:1px solid var(--line);color:var(--brown);font-weight:800;font-size:15px}
+#gzHead button{background:none;border:0;color:var(--muted);font-size:19px;line-height:1;cursor:pointer;padding:2px 4px}
+#gzMsgs{flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:8px;background:#fffdf9}
+.gzm{max-width:86%;padding:10px 13px;border-radius:14px;font-size:14px;line-height:1.65;white-space:pre-wrap}
+.gzme{align-self:flex-start;background:#fff;border:1px solid var(--line);color:var(--ink)}
+.gzma{align-self:flex-end;background:#f5ece1;color:var(--brown);border:1px solid #eadfcd}
+#gzRow{display:flex;gap:8px;padding:9px;border-top:1px solid var(--line);background:#f9f7f2}
+#gzIn{flex:1;padding:11px 13px;border:1px solid var(--line);border-radius:12px;font:inherit;font-size:14px;background:#fff;color:var(--ink)}
+#gzIn:focus{outline:none;border-color:var(--gold);box-shadow:0 0 0 3px rgba(197,154,89,.18)}
+#gzSend{padding:11px 18px;border:0;border-radius:12px;background:var(--brown);color:#fff;font:inherit;font-size:14px;font-weight:800;cursor:pointer}
 </style>
 </head>
 <body>
@@ -347,7 +349,7 @@ const PRODUCT_TYPES=[
  {id:"bagkg",name:"كيس كيلو"},
  {id:"talqima",name:"كيس تلقيمة"}
 ];
-const APPVER="35";let pinged=false;
+const APPVER="36";let pinged=false;
 let DEVID=(function(){try{let d=localStorage.getItem("ghazala_dev");if(!d){d="dev-"+Math.random().toString(36).slice(2,10);localStorage.setItem("ghazala_dev",d);}return d;}catch(e){return "dev-unknown";}})();
 let db=JSON.parse(localStorage.getItem("ghazala_db")||'{"customers":[]}');
 if(!db.settings)db.settings={prices:{}};
