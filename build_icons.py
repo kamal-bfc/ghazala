@@ -68,3 +68,13 @@ compose_bold(96,0.86).save('icon-96.png',optimize=True)
 compose_bold(48,0.88).save('icon-48.png',optimize=True)
 for f in ('icon-96.png','icon-48.png'):
     print(f, Image.open(f).size, os.path.getsize(f))
+
+
+# --- transparent mark for the splash (no cream box, so it can be darkened) ---
+sw_ = 520; sh_ = max(1, int(mark.size[1]*sw_/mark.size[0]))
+mk_rgb = mark.resize((sw_, sh_), Image.LANCZOS)
+mk_a = mmask.resize((sw_, sh_), Image.LANCZOS)
+rgba = Image.new('RGBA', (sw_, sh_), (0,0,0,0))
+rgba.paste(mk_rgb, (0,0), mk_a)
+rgba.save('splash-mark.png', optimize=True)
+print('splash-mark.png', rgba.size, os.path.getsize('splash-mark.png'))
