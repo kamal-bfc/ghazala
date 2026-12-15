@@ -193,7 +193,7 @@ header{background:transparent;text-shadow:0 1px 6px #000000a6}
 </head>
 <body>
 <div id="gzInst" role="region" aria-label="تثبيت التطبيق">
-  <span id="gzInstTxt">ثبّت غزالة على الموبايل عشان تفتحها بضغطة.</span>
+  <span id="gzInstTxt">غزالة على شاشتك</span>
   <button id="gzInstGo" onclick="gzInstallTap()">ثبّت</button>
   <button id="gzInstX" onclick="gzInstallHide()" aria-label="اقفل">✕</button>
 </div>
@@ -374,7 +374,7 @@ const PRODUCT_TYPES=[
  {id:"bagkg",name:"كيس كيلو"},
  {id:"talqima",name:"كيس تلقيمة"}
 ];
-const APPVER="41";let pinged=false;
+const APPVER="42";let pinged=false;
 let DEVID=(function(){try{let d=localStorage.getItem("ghazala_dev");if(!d){d="dev-"+Math.random().toString(36).slice(2,10);localStorage.setItem("ghazala_dev",d);}return d;}catch(e){return "dev-unknown";}})();
 let db=JSON.parse(localStorage.getItem("ghazala_db")||'{"customers":[]}');
 if(!db.settings)db.settings={prices:{}};
