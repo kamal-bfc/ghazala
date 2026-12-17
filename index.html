@@ -374,7 +374,7 @@ const PRODUCT_TYPES=[
  {id:"bagkg",name:"كيس كيلو"},
  {id:"talqima",name:"كيس تلقيمة"}
 ];
-const APPVER="47";let pinged=false;
+const APPVER="48";let pinged=false;
 let DEVID=(function(){try{let d=localStorage.getItem("ghazala_dev");if(!d){d="dev-"+Math.random().toString(36).slice(2,10);localStorage.setItem("ghazala_dev",d);}return d;}catch(e){return "dev-unknown";}})();
 let db=JSON.parse(localStorage.getItem("ghazala_db")||'{"customers":[]}');
 if(!db.settings)db.settings={prices:{}};
@@ -1102,7 +1102,17 @@ window.GZ_AI={
   key:"",                                  /* <== المفتاح هنا | paste the key here */
   model:"gemini-3.5-flash-lite",
   api:"https://generativelanguage.googleapis.com/v1beta/models/",
-  timeoutMs:20000
+  timeoutMs:20000,
+  /* ==================================================================
+     EXTERNAL MODEL SWITCH - deliberately OFF.
+     While this is false the app sends nothing to Google, even if a key is
+     saved on the phone: the assistant answers from the app itself, offline.
+     Turn it to true only when the data-handling question is settled
+     (Google's Unpaid Services terms let human reviewers read API input and
+     say not to submit personal or confidential information).
+     مفتاح تشغيل الموديل الخارجي - مقفول، ومفيش أي حاجة بتتبعت لجوجل.
+     ================================================================== */
+  allowModel:false
 };
 /* اختياري: تركيب المفتاح على الموبايل من لينك خاص من غير ما يتكتب في الريبو
    Optional: a private link ending in #k=... installs the key on this phone only. */
@@ -1581,8 +1591,12 @@ window.GZ_MODEL=(function(){
     if(cfg.key) return String(cfg.key).trim();
     try{ return String(localStorage.getItem('gz_ai_key')||'').trim(); }catch(e){ return ''; }
   }
+  function gateOn(){
+    try{ return !!(window.GZ_AI && window.GZ_AI.allowModel===true); }catch(e){ return false; }
+  }
   function ask(q, db){
     const cfg=window.GZ_AI||{};
+    if(!gateOn()){ last.reason='off'; return Promise.resolve(null); }   /* fail closed: nothing leaves the phone */
     const K=key();
     if(!K) { last.reason='no-key'; return Promise.resolve(null); }
     if(!window.GZ_ASSIST || !window.GZ_ASSIST.facts){ last.reason='no-facts'; return Promise.resolve(null); }
@@ -1624,6 +1638,7 @@ window.GZ_MODEL=(function(){
   /* one tiny real call, so he can see for himself whether the key works */
   function test(){
     const cfg=window.GZ_AI||{}; const K=key();
+    if(!gateOn()) return Promise.resolve('off');                        /* fail closed: no test request either */
     if(!K) return Promise.resolve('nokey');
     const ctl=(typeof AbortController!=='undefined')?new AbortController():null;
     const timer=ctl?setTimeout(function(){ try{ctl.abort();}catch(e){} }, cfg.timeoutMs||12000):null;
@@ -1651,7 +1666,7 @@ window.GZ_MODEL=(function(){
       })
       .catch(function(){ if(timer) clearTimeout(timer); return 'unreachable'; });
   }
-  return {ask:ask,key:key,setKey:setKey,clearKey:clearKey,test:test,_last:last,_pickText:pickText,_nums:nums,_allowed:allowed,_tidy:tidy,SYS:SYS};
+  return {ask:ask,key:key,gateOn:gateOn,setKey:setKey,clearKey:clearKey,test:test,_last:last,_pickText:pickText,_nums:nums,_allowed:allowed,_tidy:tidy,SYS:SYS};
 })();
 
 </script>
@@ -1667,7 +1682,8 @@ window.GZ_MODEL=(function(){
           rejected:'جوجل رفض الطلب. جرّب تاني بعد شوية.',
           empty:'جوجل رد بس من غير كلام. جرّب تاني، ولو اتكرر قوللي.',
           cut:'الرد اتقطع في النص. جرّب تسأل تاني.',
-          nokey:'مفيش مفتاح. المساعد بيرد بالقواعد بس.'};
+          nokey:'مفيش مفتاح. المساعد بيرد بالقواعد بس.',
+          off:'المساعد بيرد من التطبيق نفسه دلوقتي، من غير نت.'};
   window.gzOpen=function(){document.getElementById('gzPanel').classList.add('open');var i=document.getElementById('gzIn');if(i)i.focus();
     if(!document.getElementById('gzMsgs').childElementCount){gzSay('a','اهلا. اسألني: الباقي على فلان كام؟ مين عليه فلوس؟ مين قسطه بكرة؟ مين متأخر؟');}};
   window.gzClose=function(){document.getElementById('gzPanel').classList.remove('open');};
@@ -1678,13 +1694,22 @@ window.GZ_MODEL=(function(){
     var s=document.getElementById('gzSet');if(!s)return;
     var open=s.classList.toggle('open');
     if(open){
+      var on=!!(window.GZ_AI&&window.GZ_AI.allowModel===true);
+      var field=document.getElementById('gzKey');
+      var row=document.getElementById('gzSetRow');
+      var lab=document.querySelector('#gzSet .gzsl');
+      field.style.display=on?'':'none';
+      if(row) row.style.display=on?'':'none';
+      if(lab) lab.style.display=on?'':'none';
+      if(!on){ gzStat(ST.off,''); return; }
       var k=(window.GZ_MODEL&&window.GZ_MODEL.key)?window.GZ_MODEL.key():'';
-      document.getElementById('gzKey').value=k;
+      field.value=k;
       document.getElementById('gzDel').style.display=k?'':'none';
       gzStat(k?'المفتاح متسجل على الموبايل ده.':ST.nokey,'');
     }
   };
   window.gzKeySave=function(){
+    if(!(window.GZ_AI&&window.GZ_AI.allowModel===true)){ gzStat(ST.off,''); return; }
     var inp=document.getElementById('gzKey');var v=(inp.value||'').trim();
     if(!v){ gzStat('الصق المفتاح الاول.','bad'); return; }
     if(v.length<20||/\s/.test(v)){ gzStat('المفتاح شكله ناقص. اتأكد انك نسخته كله.','bad'); return; }
@@ -1709,8 +1734,9 @@ window.GZ_MODEL=(function(){
     try{ res=window.GZ_ASSIST.answer(q,db,ctx); }catch(e){ res={text:'حصلت مشكلة وانا بقرا السؤال.'}; }
     ctx=res.ctx||ctx;
     var cfg=window.GZ_AI||{};
+    var modelOn = !!(window.GZ_AI && window.GZ_AI.allowModel===true);
     var hasKey = !!cfg.key || !!(window.GZ_MODEL && window.GZ_MODEL.key && window.GZ_MODEL.key());
-    var tryModel = res && res.intent==='unknown' && !res.noModel && hasKey && !!(window.GZ_MODEL&&window.GZ_MODEL.ask);
+    var tryModel = modelOn && res && res.intent==='unknown' && !res.noModel && hasKey && !!(window.GZ_MODEL&&window.GZ_MODEL.ask);
     if(!tryModel){ gzSay('a',res.text); return; }
     busy=true; var tip=gzThinking();
     function done(txt){
